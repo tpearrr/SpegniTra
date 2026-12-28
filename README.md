@@ -1,0 +1,78 @@
+<div align="center">
+  <img src="assets/icon-preview.png" alt="SpegniTra" width="96" />
+  <h1>SpegniTra</h1>
+  <p>App desktop moderna e leggera per Windows per programmare spegnimento, riavvio e gestione dell'alimentazione del PC.</p>
+  <p>
+    <a href="https://github.com/tpearrr/SpegniTra/releases/latest/download/SpegniTra.exe">
+      <strong>⬇ Scarica SpegniTra.exe (v1.0.0)</strong>
+    </a>
+    &nbsp;·&nbsp;
+    <a href="https://github.com/tpearrr/SpegniTra/releases/latest">Pagina Release</a>
+  </p>
+</div>
+
+---
+
+## Download rapido
+
+Scarica direttamente l'eseguibile standalone (~203 KB, nessuna installazione richiesta, nessuna dipendenza esterna):
+
+- **Download diretto:** https://github.com/tpearrr/SpegniTra/releases/latest/download/SpegniTra.exe
+
+> Requisiti: **Windows 10 / 11** (.NET Framework 4.8 già incluso nel sistema).
+
+## Funzionalità principali
+
+- **6 azioni supportate**: Spegni, Riavvia, Sospendi, Iberna, Disconnetti, Blocca.
+- **Interfaccia scura moderna (Obsidian Fluent)** con angoli arrotondati nativi su Windows 11, supporto High-DPI Per-Monitor V2 e accento cromatico dinamico per ogni azione.
+- **Doppia modalità timer**:
+  - **Countdown (`HH:MM:SS`)** con pulsanti `▲`/`▼` (anche tenuti premuti), rotella del mouse (`Shift` = ±5), digitazione diretta e preset rapidi (`15m`, `30m`, `45m`, `1h`, `2h`, `3h`).
+  - **Orario preciso (`HH:MM`)** con anteprima automatica (*Oggi* / *Domani* + tempo rimanente) e scelte rapide (`+30m`, `+1h`, `00:00`, `01:00`, `02:00`, `03:00`).
+- **Timer live circolare** con:
+  - **Pausa / Riprendi** e posticipo rapido (`+5 min`, `+10 min`, `+15 min`, `+30 min`) in modalità interna.
+  - **Avviso 60 secondi prima** con notifica e suono discreto.
+  - **Protezione post-sospensione**: se il PC si risveglia oltre 2 minuti dopo la scadenza, mette in attesa e chiede conferma invece di spegnere improvvisamente.
+- **Modalità Windows nativa (`shutdown.exe`)** opzionale per Spegnimento e Riavvio: mantiene il timer attivo anche chiudendo l'app.
+- **Icona nella tray di sistema** con menu contestuale scuro, tooltip con tempo residuo, `Spegnimento rapido` e gestione a istanza singola.
+- **Pulsante `Annulla timer Windows` (`shutdown /a`)** nel footer, protetto da conferma esplicita.
+- **Finestra `Sempre in primo piano`** attivabile dalla barra del titolo.
+
+## Scorciatoie da tastiera
+
+| Tasto | Azione |
+| --- | --- |
+| `Invio` | Avvia il timer (nella schermata di configurazione) |
+| `Spazio` | Metti in pausa / Riprendi (timer interno attivo) |
+| `Esc` | Riduci nella tray di sistema (timer attivo) |
+
+## Compilazione da sorgente
+
+Non servono Visual Studio né pacchetti esterni: usa il compilatore `csc.exe` incluso in Windows (.NET Framework 4.8).
+
+```powershell
+# (Opzionale) rigenera l'icona multi-risoluzione
+powershell -ExecutionPolicy Bypass -File .\make_icon.ps1
+
+# Compila SpegniTra.exe
+powershell -ExecutionPolicy Bypass -File .\build.ps1
+```
+
+## Struttura del progetto
+
+```text
+SpegniTra/
+├── assets/
+│   ├── SpegniTra.ico        # Icona multi-risoluzione (16–256 px)
+│   └── icon-preview.png     # Anteprima dell'icona
+├── src/
+│   ├── Program.cs           # Entry point, istanza singola e AppUserModelID
+│   ├── Models.cs            # Modelli, azioni e persistenza settings.ini
+│   ├── PowerController.cs   # API Win32/DWM e comandi shutdown.exe
+│   ├── Theme.cs             # Palette scura, icone vettoriali e template WPF
+│   ├── CustomControls.cs    # RadialProgressRing, spinner, tile, toggle e dialog
+│   ├── TrayService.cs       # Integrazione tray e menu contestuale dark
+│   └── MainWindow.cs        # Interfaccia principale e logica countdown
+├── app.manifest             # Manifest Per-Monitor V2 DPI e Windows 10/11
+├── build.ps1                # Script di compilazione
+└── make_icon.ps1            # Generatore icona
+```

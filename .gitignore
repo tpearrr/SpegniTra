@@ -1,0 +1,9 @@
+# Eseguibile compilato (disponibile nella sezione Releases)
+/SpegniTra.exe
+
+# File temporanei
+*.tmp
+*.log
+*.bak
+Thumbs.db
+Desktop.ini
