@@ -8,7 +8,7 @@
     </a>
     &nbsp;·&nbsp;
     <a href="https://github.com/tpearrr/SpegniTra/releases/download/mac-v1.0.0/SpegniTra-Mac.zip">
-      <strong>⬇ Scarica per Mac (v1.0.0 beta)</strong>
+      <strong>⬇ Scarica per Mac (v1.0.0)</strong>
     </a>
     &nbsp;·&nbsp;
     <a href="https://github.com/tpearrr/SpegniTra/releases">Tutte le release</a>
@@ -27,7 +27,7 @@ Scarica direttamente l'eseguibile standalone (~203 KB, nessuna installazione ric
 
 > Requisiti: **Windows 10 / 11** (.NET Framework 4.8 già incluso nel sistema).
 
-### Mac (beta)
+### Mac
 
 - **Download diretto:** https://github.com/tpearrr/SpegniTra/releases/download/mac-v1.0.0/SpegniTra-Mac.zip
 
@@ -38,7 +38,7 @@ Scarica direttamente l'eseguibile standalone (~203 KB, nessuna installazione ric
 3. Vai in *Impostazioni di Sistema › Privacy e sicurezza*, scorri in basso e premi **Apri comunque**.
 4. Al primo timer di spegnimento, riavvio o disconnessione, consenti a SpegniTra il permesso di **automazione**.
 
-Il codice sorgente è nel branch [`versione-mac`](https://github.com/tpearrr/SpegniTra/tree/versione-mac/mac).
+Il codice sorgente è nella cartella [`mac/`](mac).
 
 ## Funzionalità principali
 
