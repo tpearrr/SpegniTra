@@ -30,6 +30,7 @@ Scarica direttamente l'eseguibile standalone (~203 KB, nessuna installazione ric
   - **Orario preciso (`HH:MM`)** con anteprima automatica (*Oggi* / *Domani* + tempo rimanente) e scelte rapide (`+30m`, `+1h`, `00:00`, `01:00`, `02:00`, `03:00`).
 - **Timer live circolare** con:
   - Due pulsanti grandi `−10%` / `+10%` per accorciare o allungare il timer del 10% della durata impostata, in modalità interna (`−10%` non scende mai sotto 1 minuto).
+  - **Freccia in alto a sinistra** per tornare alla home senza fermare il timer; da lì `Torna al timer` riporta al conto alla rovescia.
   - **Opzioni in piccolo sotto il timer**: `Forza app` e `Avviso 60s` si possono cambiare anche a timer in corso.
   - **Avviso 60 secondi prima** con notifica e suono discreto.
   - **Protezione post-sospensione**: se il PC si risveglia oltre 2 minuti dopo la scadenza, mette in attesa e chiede conferma invece di spegnere improvvisamente.

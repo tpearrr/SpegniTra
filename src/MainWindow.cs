@@ -39,12 +39,14 @@ namespace SpegniTra
         // Chrome / titlebar
         private Border _brandBadge;
         private Border _topAmbient;
+        private Button _backBtn;
         private Button _pinBtn;
         private System.Windows.Shapes.Path _pinIcon;
 
         // Views
         private Grid _setupView;
         private Grid _activeView;
+        private UIElement _currentView;
 
         // Setup controls
         private TextBlock _actionDescBlock;
@@ -100,6 +102,7 @@ namespace SpegniTra
         private TimerMode _selectedMode;
         private bool _timerActive;
         private bool _timerIsNative;
+        private bool _homeWhileActive; // home aperta con la freccia mentre il timer continua
         private bool _warningFired;
         private bool _wakeMissed;
         private bool _forceExit;
@@ -227,6 +230,7 @@ namespace SpegniTra
             _activeView = BuildActiveView();
             _activeView.Visibility = Visibility.Collapsed;
             _activeView.Opacity = 0;
+            _currentView = _setupView;
 
             bodyHost.Children.Add(_setupView);
             bodyHost.Children.Add(_activeView);
@@ -293,6 +297,15 @@ namespace SpegniTra
             tagText.Foreground = Theme.TextMuted;
             tagPill.Child = tagText;
 
+            _backBtn = Theme.CreateIconButton(Theme.IconBack, 14, "Torna alla home (il timer continua)", Theme.BgCardHover, Theme.TextPrimary);
+            _backBtn.Margin = new Thickness(-6, 0, 8, 0);
+            _backBtn.Visibility = Visibility.Collapsed;
+            _backBtn.Click += delegate(object s, RoutedEventArgs e)
+            {
+                ShowHomeKeepingTimer();
+            };
+
+            brand.Children.Add(_backBtn);
             brand.Children.Add(_brandBadge);
             brand.Children.Add(titleText);
             brand.Children.Add(tagPill);
@@ -479,6 +492,7 @@ namespace SpegniTra
             _optForce.Toggled += delegate(object s, EventArgs e)
             {
                 _settings.ForceCloseApps = _optForce.IsChecked;
+                _activeForce = _optForce.IsChecked;
                 SettingsStore.Save(_settings);
             };
 
@@ -491,6 +505,7 @@ namespace SpegniTra
             _optWarn.Toggled += delegate(object s, EventArgs e)
             {
                 _settings.WarnBeforeAction = _optWarn.IsChecked;
+                _activeWarn = _optWarn.IsChecked;
                 SettingsStore.Save(_settings);
             };
 
@@ -530,7 +545,7 @@ namespace SpegniTra
             _startBtn = Theme.CreateGradientButton("Avvia spegnimento", 48, initialAccent, Theme.Lighten(initialAccent, 0.1));
             _startBtn.Click += delegate(object s, RoutedEventArgs e)
             {
-                StartConfiguredTimer();
+                StartOrReturnToTimer();
             };
             Grid.SetRow(_startBtn, 10);
             root.Children.Add(_startBtn);
@@ -1342,6 +1357,13 @@ namespace SpegniTra
 
         private void UpdateStartButtonText()
         {
+            if (_timerActive)
+            {
+                TimeSpan remaining = _wakeMissed ? TimeSpan.Zero : (_activeTargetUtc - DateTimeOffset.UtcNow);
+                _startBtn.Content = "Torna al timer  ·  " + TimeFormatHelper.FormatClock(TimeSpan.FromSeconds(Math.Max(0, Math.Ceiling(remaining.TotalSeconds))));
+                return;
+            }
+
             ActionMeta meta = ActionMeta.Get(_selectedAction);
             if (_selectedMode == TimerMode.Countdown)
             {
@@ -1364,6 +1386,19 @@ namespace SpegniTra
                     meta.CtaVerb,
                     target.Hour,
                     target.Minute);
+            }
+        }
+
+        private void StartOrReturnToTimer()
+        {
+            if (_timerActive)
+            {
+                ShowActiveView(true);
+                RenderActiveTick(true);
+            }
+            else
+            {
+                StartConfiguredTimer();
             }
         }
 
@@ -1501,24 +1536,16 @@ namespace SpegniTra
             _liveDot.Fill = new SolidColorBrush(accent);
 
             _quickAdjustRow.Visibility = _timerIsNative ? Visibility.Collapsed : Visibility.Visible;
-            SetExecuteNowVisible(false);
+            SetExecuteNowVisible(_wakeMissed);
             SyncActiveFlags(meta, accent);
+            _homeWhileActive = false;
+            _backBtn.Visibility = Visibility.Visible;
             _cancelTimerBtn.Content = _timerIsNative ? "Annulla (Win)" : "Annulla";
             _footerStatusText.Text = _timerIsNative ? "Timer Windows nativo" : "Timer interno attivo";
 
             UpdateBannerState(TimeSpan.FromSeconds(_activeTotalSeconds));
 
-            if (animate)
-            {
-                FadeSwitch(_setupView, _activeView);
-            }
-            else
-            {
-                _setupView.Visibility = Visibility.Collapsed;
-                _setupView.Opacity = 0;
-                _activeView.Visibility = Visibility.Visible;
-                _activeView.Opacity = 1;
-            }
+            SwitchView(_activeView, animate);
         }
 
         private void ShowSetupView(bool animate)
@@ -1527,37 +1554,57 @@ namespace SpegniTra
             _timerIsNative = false;
             _wakeMissed = false;
             _warningFired = false;
+            _homeWhileActive = false;
             _tickTimer.Stop();
 
             _footerStatusText.Text = "SpegniTra v1.0";
             _tray.UpdateState(false, false, false, string.Empty, TimeSpan.Zero);
 
+            RefreshHome();
+            SwitchView(_setupView, animate);
+        }
+
+        private void ShowHomeKeepingTimer()
+        {
+            if (!_timerActive) return;
+
+            _homeWhileActive = true;
+            RefreshHome();
+            SwitchView(_setupView, true);
+        }
+
+        private void RefreshHome()
+        {
+            _backBtn.Visibility = Visibility.Collapsed;
             ApplyActionTheme();
             UpdateExactPreview();
             UpdateStartButtonText();
-
-            if (animate)
-            {
-                FadeSwitch(_activeView, _setupView);
-            }
-            else
-            {
-                _activeView.Visibility = Visibility.Collapsed;
-                _activeView.Opacity = 0;
-                _setupView.Visibility = Visibility.Visible;
-                _setupView.Opacity = 1;
-            }
         }
 
-        private static void FadeSwitch(UIElement hide, UIElement show)
+        private void SwitchView(UIElement show, bool animate)
         {
+            if (show == _currentView) return;
+
+            UIElement hide = _currentView;
+            _currentView = show;
             show.Visibility = Visibility.Visible;
-            show.Opacity = 0;
+
+            if (!animate)
+            {
+                // Rimuove le animazioni precedenti: il loro valore finale prevarrebbe su Opacity.
+                hide.BeginAnimation(UIElement.OpacityProperty, null);
+                show.BeginAnimation(UIElement.OpacityProperty, null);
+                hide.Visibility = Visibility.Collapsed;
+                hide.Opacity = 0;
+                show.Opacity = 1;
+                return;
+            }
 
             DoubleAnimation fadeOut = new DoubleAnimation(1, 0, TimeSpan.FromMilliseconds(140));
             fadeOut.Completed += delegate(object s, EventArgs e)
             {
-                hide.Visibility = Visibility.Collapsed;
+                // Se nel frattempo si e tornati su questa vista, non nasconderla.
+                if (hide != _currentView) hide.Visibility = Visibility.Collapsed;
             };
             hide.BeginAnimation(UIElement.OpacityProperty, fadeOut);
 
@@ -1613,6 +1660,7 @@ namespace SpegniTra
                     if (remaining.TotalSeconds < -120)
                     {
                         _wakeMissed = true;
+                        if (_homeWhileActive) ShowActiveView(false);
                         SetExecuteNowVisible(true);
                         _quickAdjustRow.Visibility = Visibility.Visible;
                         _liveStatusText.Text = "SCADUTO";
@@ -1639,6 +1687,7 @@ namespace SpegniTra
             if (!_timerIsNative && !_wakeMissed && _activeWarn && !_warningFired && wholeSec <= 60)
             {
                 _warningFired = true;
+                if (_homeWhileActive) ShowActiveView(false);
                 ActionMeta warnMeta = ActionMeta.Get(_activeAction);
                 try { SystemSounds.Exclamation.Play(); } catch { }
                 RestoreFromTray();
@@ -1652,6 +1701,7 @@ namespace SpegniTra
             string clock = TimeFormatHelper.FormatClock(displaySpan);
             _activeCountdownText.Text = clock;
             UpdateAdjustButtons(remaining);
+            if (_homeWhileActive) UpdateStartButtonText();
 
             double progress = Math.Max(0.0, Math.Min(1.0, remaining.TotalSeconds / _activeTotalSeconds));
             _ring.SetProgress(progress);
@@ -1941,9 +1991,9 @@ namespace SpegniTra
                 return;
             }
 
-            if (e.Key == Key.Enter && !_timerActive)
+            if (e.Key == Key.Enter && (!_timerActive || _homeWhileActive))
             {
-                StartConfiguredTimer();
+                StartOrReturnToTimer();
                 e.Handled = true;
             }
             else if (e.Key == Key.Escape && _timerActive)

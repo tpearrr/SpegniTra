@@ -50,6 +50,7 @@ namespace SpegniTra
         public const string IconMinimize = "M6,12.5 L18,12.5";
         public const string IconTray = "M5,14 L5,18 A1.5,1.5 0 0 0 6.5,19.5 L17.5,19.5 A1.5,1.5 0 0 0 19,18 L19,14 M12,4.5 L12,14 M8,10.5 L12,14.5 L16,10.5";
         public const string IconPin = "M9,4 L15,4 L14,10 L17,13 L17,14.5 L12.8,14.5 L12.8,20 L11.2,20 L11.2,14.5 L7,14.5 L7,13 L10,10 Z";
+        public const string IconBack = "M19,12 L5,12 M11,6 L5,12 L11,18";
         public const string IconCheck = "M5,12.5 L10,17.5 L19,7";
         public const string IconPlay = "M8,5.5 L18.5,12 L8,18.5 Z";
         public const string IconStop = "M6.5,6.5 L17.5,6.5 L17.5,17.5 L6.5,17.5 Z";
