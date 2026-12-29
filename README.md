@@ -21,7 +21,7 @@
 
 ### Windows
 
-Scarica direttamente l'eseguibile standalone (~203 KB, nessuna installazione richiesta, nessuna dipendenza esterna):
+Scarica direttamente l'eseguibile standalone (~214 KB, nessuna installazione richiesta, nessuna dipendenza esterna):
 
 - **Download diretto:** https://github.com/tpearrr/SpegniTra/releases/latest/download/SpegniTra.exe
 
