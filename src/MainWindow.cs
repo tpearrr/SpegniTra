@@ -31,6 +31,7 @@ namespace SpegniTra
         private const double AdjustFraction = 0.10;
         // -10% non scende mai sotto questa soglia: evita di far scattare l'azione con un clic.
         private const int MinRemainingAfterShortenSeconds = 60;
+        private const int DialCount = 4; // anello + 3 quadranti da lontano
 
         private readonly AppSettings _settings;
         private readonly TrayService _tray;
@@ -76,6 +77,13 @@ namespace SpegniTra
         private TextBlock _bannerText;
         private Button _bannerActionBtn;
         private RadialProgressRing _ring;
+        private Grid _ringHost;
+        private DistanceDial _distanceDial;
+        private Grid _dialHost;
+        private TranslateTransform _dialSlide;
+        private readonly Ellipse[] _dialDots = new Ellipse[DialCount];
+        private double _dialDragStartX = double.NaN;
+        private DateTime _lastDialWheelUtc = DateTime.MinValue;
         private Border _activeActionBadge;
         private System.Windows.Shapes.Path _activeActionIcon;
         private TextBlock _activeActionLabel;
@@ -708,7 +716,7 @@ namespace SpegniTra
             root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star), MinHeight = 52 }); // top spacer / banner
             root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto }); // ring
             root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(20) }); // meta
-            root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(10) }); // gap
+            root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(14) }); // puntini quadranti
             root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto }); // quick adjust
             root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(10) }); // gap
             root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(40) }); // buttons
@@ -759,12 +767,12 @@ namespace SpegniTra
             root.Children.Add(_bannerBorder);
 
             // Ring Center
-            Grid ringHost = new Grid();
-            ringHost.HorizontalAlignment = HorizontalAlignment.Center;
-            ringHost.VerticalAlignment = VerticalAlignment.Center;
+            _ringHost = new Grid();
+            _ringHost.HorizontalAlignment = HorizontalAlignment.Center;
+            _ringHost.VerticalAlignment = VerticalAlignment.Center;
 
             _ring = new RadialProgressRing();
-            ringHost.Children.Add(_ring);
+            _ringHost.Children.Add(_ring);
 
             StackPanel centerText = new StackPanel();
             centerText.HorizontalAlignment = HorizontalAlignment.Center;
@@ -835,10 +843,11 @@ namespace SpegniTra
             centerText.Children.Add(countdownFit);
             centerText.Children.Add(_activeTargetText);
             centerText.Children.Add(statusLine);
-            ringHost.Children.Add(centerText);
+            _ringHost.Children.Add(centerText);
 
-            Grid.SetRow(ringHost, 1);
-            root.Children.Add(ringHost);
+            BuildDialHost();
+            Grid.SetRow(_dialHost, 1);
+            root.Children.Add(_dialHost);
 
             // Meta line
             _activeMetaText = new TextBlock();
@@ -848,6 +857,8 @@ namespace SpegniTra
             _activeMetaText.VerticalAlignment = VerticalAlignment.Center;
             Grid.SetRow(_activeMetaText, 2);
             root.Children.Add(_activeMetaText);
+            AddDialNavigation(root);
+            ApplyDial();
 
             // Due pulsanti grandi: accorcia / allunga il timer del 10% della durata impostata
             _quickAdjustRow = new Grid();
@@ -905,6 +916,108 @@ namespace SpegniTra
             root.Children.Add(flagsRow);
 
             return root;
+        }
+
+        // Contenitore scorrevole: rotella, trascinamento, frecce a schermo o tasti sinistra/destra.
+        private void BuildDialHost()
+        {
+            _distanceDial = new DistanceDial();
+            _distanceDial.HorizontalAlignment = HorizontalAlignment.Center;
+            _distanceDial.VerticalAlignment = VerticalAlignment.Center;
+
+            _dialSlide = new TranslateTransform();
+            Grid slider = new Grid();
+            slider.RenderTransform = _dialSlide;
+            slider.Children.Add(_ringHost);
+            slider.Children.Add(_distanceDial);
+
+            _dialHost = new Grid();
+            _dialHost.Background = Brushes.Transparent; // riceve il mouse anche negli spazi vuoti
+            _dialHost.Children.Add(slider);
+
+            _dialHost.MouseWheel += delegate(object s, MouseWheelEventArgs e)
+            {
+                e.Handled = true;
+                DateTime now = DateTime.UtcNow;
+                if ((now - _lastDialWheelUtc).TotalMilliseconds < 250) return; // un quadrante per scatto
+                _lastDialWheelUtc = now;
+                ChangeDial(e.Delta > 0 ? -1 : 1);
+            };
+            _dialHost.MouseLeftButtonDown += delegate(object s, MouseButtonEventArgs e)
+            {
+                _dialDragStartX = e.GetPosition(_dialHost).X;
+                _dialHost.CaptureMouse();
+            };
+            _dialHost.MouseLeftButtonUp += delegate(object s, MouseButtonEventArgs e)
+            {
+                double dx = e.GetPosition(_dialHost).X - _dialDragStartX;
+                _dialDragStartX = double.NaN;
+                _dialHost.ReleaseMouseCapture();
+                if (Math.Abs(dx) >= 40) ChangeDial(dx > 0 ? -1 : 1);
+            };
+        }
+
+        private void AddDialNavigation(Grid root)
+        {
+            Button prev = Theme.CreateIconButton(Theme.IconChevronLeft, 13, "Quadrante precedente", Theme.BgCardHover, Theme.TextSecondary);
+            Button next = Theme.CreateIconButton(Theme.IconChevronRight, 13, "Quadrante successivo", Theme.BgCardHover, Theme.TextSecondary);
+            prev.Width = next.Width = 44;
+            prev.HorizontalAlignment = HorizontalAlignment.Left;
+            next.HorizontalAlignment = HorizontalAlignment.Right;
+            prev.Click += delegate(object s, RoutedEventArgs e) { ChangeDial(-1); };
+            next.Click += delegate(object s, RoutedEventArgs e) { ChangeDial(1); };
+            Button[] buttons = new Button[] { prev, next };
+            foreach (Button b in buttons)
+            {
+                Grid.SetRow(b, 2);
+                Grid.SetRowSpan(b, 2);
+                root.Children.Add(b);
+            }
+
+            StackPanel dots = new StackPanel();
+            dots.Orientation = Orientation.Horizontal;
+            dots.HorizontalAlignment = HorizontalAlignment.Center;
+            dots.VerticalAlignment = VerticalAlignment.Center;
+            dots.IsHitTestVisible = false;
+            for (int i = 0; i < DialCount; i++)
+            {
+                Ellipse dot = new Ellipse();
+                dot.Width = 5;
+                dot.Height = 5;
+                dot.Margin = new Thickness(3, 0, 3, 0);
+                _dialDots[i] = dot;
+                dots.Children.Add(dot);
+            }
+            Grid.SetRow(dots, 3);
+            root.Children.Add(dots);
+        }
+
+        private void ChangeDial(int direction)
+        {
+            _settings.TimerDial = (_settings.TimerDial + direction + DialCount) % DialCount;
+            SettingsStore.Save(_settings);
+            ApplyDial();
+            RenderActiveTick(true);
+
+            CubicEase ease = new CubicEase();
+            ease.EasingMode = EasingMode.EaseOut;
+            DoubleAnimation slide = new DoubleAnimation(direction * 60, 0, TimeSpan.FromMilliseconds(180));
+            slide.EasingFunction = ease;
+            _dialSlide.BeginAnimation(TranslateTransform.XProperty, slide);
+            _dialHost.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(180)));
+        }
+
+        private void ApplyDial()
+        {
+            int dial = _settings.TimerDial;
+            _ringHost.Visibility = dial == 0 ? Visibility.Visible : Visibility.Collapsed;
+            _distanceDial.Visibility = dial == 0 ? Visibility.Collapsed : Visibility.Visible;
+            if (dial > 0) _distanceDial.SetStyle((DistanceDialStyle)(dial - 1));
+
+            for (int i = 0; i < DialCount; i++)
+            {
+                _dialDots[i].Fill = i == dial ? Theme.TextPrimary : Theme.BorderHover;
+            }
         }
 
         private StackPanel BuildActiveFlagsRow()
@@ -1521,6 +1634,7 @@ namespace SpegniTra
             Color accentEnd = Theme.ParseHex(meta.AccentEndHex);
 
             _ring.SetAccent(accent, accentEnd);
+            _distanceDial.SetAccent(accent, accentEnd);
             _brandBadge.Background = new LinearGradientBrush(accent, accentEnd, new Point(0, 0), new Point(1, 1));
             _topAmbient.Background = new LinearGradientBrush(
                 Theme.WithAlpha(accent, 22),
@@ -1705,6 +1819,7 @@ namespace SpegniTra
 
             double progress = Math.Max(0.0, Math.Min(1.0, remaining.TotalSeconds / _activeTotalSeconds));
             _ring.SetProgress(progress);
+            _distanceDial.SetTime(wholeSec, progress);
 
             if (_wakeMissed)
             {
@@ -1731,6 +1846,14 @@ namespace SpegniTra
                 localStart.Hour,
                 localStart.Minute,
                 TimeFormatHelper.FormatHuman(TimeSpan.FromSeconds(_activeTotalSeconds)));
+            if (_settings.TimerDial > 0)
+            {
+                // I quadranti da lontano non mostrano azione e orario: li riporta questa riga.
+                DateTimeOffset end = _activeTargetUtc.ToLocalTime();
+                _activeMetaText.Text = _wakeMissed
+                    ? "Scaduto in sospensione"
+                    : string.Format(CultureInfo.InvariantCulture, "{0} alle {1:00}:{2:00}", CapFirst(ActionMeta.Get(_activeAction).Noun), end.Hour, end.Minute);
+            }
 
             UpdateBannerState(displaySpan);
 
@@ -1994,6 +2117,11 @@ namespace SpegniTra
             if (e.Key == Key.Enter && (!_timerActive || _homeWhileActive))
             {
                 StartOrReturnToTimer();
+                e.Handled = true;
+            }
+            else if ((e.Key == Key.Left || e.Key == Key.Right) && _timerActive && !_homeWhileActive)
+            {
+                ChangeDial(e.Key == Key.Left ? -1 : 1);
                 e.Handled = true;
             }
             else if (e.Key == Key.Escape && _timerActive)

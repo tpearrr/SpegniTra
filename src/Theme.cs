@@ -46,6 +46,8 @@ namespace SpegniTra
         // Vector icon paths (24x24 viewbox)
         public const string IconChevronUp = "M6,15 L12,9 L18,15";
         public const string IconChevronDown = "M6,9 L12,15 L18,9";
+        public const string IconChevronLeft = "M15,6 L9,12 L15,18";
+        public const string IconChevronRight = "M9,6 L15,12 L9,18";
         public const string IconClose = "M6.5,6.5 L17.5,17.5 M17.5,6.5 L6.5,17.5";
         public const string IconMinimize = "M6,12.5 L18,12.5";
         public const string IconTray = "M5,14 L5,18 A1.5,1.5 0 0 0 6.5,19.5 L17.5,19.5 A1.5,1.5 0 0 0 19,18 L19,14 M12,4.5 L12,14 M8,10.5 L12,14.5 L16,10.5";

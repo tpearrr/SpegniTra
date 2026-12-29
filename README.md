@@ -30,6 +30,7 @@ Scarica direttamente l'eseguibile standalone (~203 KB, nessuna installazione ric
   - **Orario preciso (`HH:MM`)** con anteprima automatica (*Oggi* / *Domani* + tempo rimanente) e scelte rapide (`+30m`, `+1h`, `00:00`, `01:00`, `02:00`, `03:00`).
 - **Timer live circolare** con:
   - Due pulsanti grandi `−10%` / `+10%` per accorciare o allungare il timer del 10% della durata impostata, in modalità interna (`−10%` non scende mai sotto 1 minuto).
+  - **4 quadranti scorrevoli** (rotella, trascinamento, `‹` `›` o tasti `←` `→`): l'anello classico più tre a cifre giganti leggibili da circa 3 metri. L'app ricorda quello scelto.
   - **Freccia in alto a sinistra** per tornare alla home senza fermare il timer; da lì `Torna al timer` riporta al conto alla rovescia.
   - **Opzioni in piccolo sotto il timer**: `Forza app` e `Avviso 60s` si possono cambiare anche a timer in corso.
   - **Avviso 60 secondi prima** con notifica e suono discreto.
@@ -44,6 +45,7 @@ Scarica direttamente l'eseguibile standalone (~203 KB, nessuna installazione ric
 | Tasto | Azione |
 | --- | --- |
 | `Invio` | Avvia il timer (nella schermata di configurazione) |
+| `←` / `→` | Cambia quadrante (timer attivo) |
 | `Esc` | Riduci nella tray di sistema (timer attivo) |
 
 ## Compilazione da sorgente
@@ -71,6 +73,7 @@ SpegniTra/
 │   ├── PowerController.cs   # API Win32/DWM e comandi shutdown.exe
 │   ├── Theme.cs             # Palette scura, icone vettoriali e template WPF
 │   ├── CustomControls.cs    # RadialProgressRing, spinner, tile, toggle e dialog
+│   ├── DistanceDial.cs      # Quadranti a cifre giganti leggibili da lontano
 │   ├── TrayService.cs       # Integrazione tray e menu contestuale dark
 │   └── MainWindow.cs        # Interfaccia principale e logica countdown
 ├── app.manifest             # Manifest Per-Monitor V2 DPI e Windows 10/11
