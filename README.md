@@ -60,6 +60,22 @@ powershell -ExecutionPolicy Bypass -File .\make_icon.ps1
 powershell -ExecutionPolicy Bypass -File .\build.ps1
 ```
 
+## Versione Mac
+
+App nativa in SwiftUI nella cartella [`mac/`](mac), per **macOS 14 o successivo** (Apple Silicon e Intel). Bastano i Command Line Tools (`xcode-select --install`):
+
+```bash
+./mac/build.sh
+open mac/build/SpegniTra.app
+```
+
+Differenze rispetto a Windows:
+
+- **Schermo** (spegne solo il monitor) al posto di *Iberna*, che macOS non offre come comando separato.
+- **Tieni sveglio il Mac** al posto della *Modalità Windows*: evita lo stop automatico finché il timer è attivo. Chiudendo il coperchio il Mac va comunque in stop.
+- L'icona e il tempo residuo stanno nella **barra dei menu**.
+- Al primo timer di spegnimento, riavvio o disconnessione macOS chiede il permesso di **automazione**: va concesso, altrimenti il timer non parte.
+
 ## Struttura del progetto
 
 ```text
@@ -76,6 +92,10 @@ SpegniTra/
 │   ├── DistanceDial.cs      # Quadranti a cifre giganti leggibili da lontano
 │   ├── TrayService.cs       # Integrazione tray e menu contestuale dark
 │   └── MainWindow.cs        # Interfaccia principale e logica countdown
+├── mac/                     # Versione macOS (SwiftUI)
+│   ├── Sources/             # Logica del timer, quadranti e interfaccia
+│   ├── Info.plist
+│   └── build.sh             # Compila SpegniTra.app
 ├── app.manifest             # Manifest Per-Monitor V2 DPI e Windows 10/11
 ├── build.ps1                # Script di compilazione
 └── make_icon.ps1            # Generatore icona
