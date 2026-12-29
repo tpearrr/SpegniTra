@@ -1,0 +1,70 @@
+name: Build Windows
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ['release-*']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Compila
+        shell: powershell
+        run: .\build.ps1
+
+      - name: Apre l'app e scorre le schermate
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing, UIAutomationClient, UIAutomationTypes
+          New-Item -ItemType Directory -Force "$env:APPDATA\SpegniTra", shots | Out-Null
+          # Azione innocua e durata lunga: il timer non scade durante la prova.
+          "LastAction=Lock`nLastMode=Countdown`nCountdownSeconds=5400" | Set-Content "$env:APPDATA\SpegniTra\settings.ini"
+          $app = Start-Process .\SpegniTra.exe -PassThru
+          Start-Sleep 4
+
+          function Shot($name) {
+            Start-Sleep -Milliseconds 700
+            if ($app.HasExited) { throw "SpegniTra si e chiusa prima di '$name'" }
+            $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+            $bmp = [System.Drawing.Bitmap]::new($b.Width, $b.Height)
+            [System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen(0, 0, 0, 0, $bmp.Size)
+            $bmp.Save("$PWD\shots\$name.png")
+          }
+          function Button($name) {
+            $root = [System.Windows.Automation.AutomationElement]::RootElement
+            $pidCond = [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::ProcessIdProperty, $app.Id)
+            $nameCond = [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::NameProperty, $name)
+            $window = $root.FindFirst('Children', $pidCond)
+            $el = $window.FindFirst('Descendants', $nameCond)
+            if (-not $el) { throw "Pulsante '$name' non trovato" }
+            $el.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+          }
+          function Key($k) {
+            (New-Object -ComObject WScript.Shell).AppActivate($app.Id) | Out-Null
+            [System.Windows.Forms.SendKeys]::SendWait($k)
+          }
+
+          Shot '1-home'
+          Key '{ENTER}'; Shot '2-anello'
+          Key '{RIGHT}'; Shot '3-riga'
+          Key '{RIGHT}'; Shot '4-due-righe'
+          Key '{RIGHT}'; Shot '5-minuti'
+          Button "$([char]0x2212)10%"; Shot '6-meno10'
+          Button '+10%'; Button '+10%'; Shot '7-piu20'
+          Button 'Annulla'; Shot '8-annullato'
+          Stop-Process -Id $app.Id
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: SpegniTra-Windows
+          path: |
+            SpegniTra.exe
+            shots/

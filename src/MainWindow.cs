@@ -1134,7 +1134,7 @@ namespace SpegniTra
             };
 
             _footerStatusText = new TextBlock();
-            _footerStatusText.Text = "SpegniTra v1.0";
+            _footerStatusText.Text = "SpegniTra v1.1";
             _footerStatusText.FontSize = 10.5;
             _footerStatusText.Foreground = Theme.BrushFromHex("#4B5972");
             _footerStatusText.HorizontalAlignment = HorizontalAlignment.Right;
@@ -1671,7 +1671,7 @@ namespace SpegniTra
             _homeWhileActive = false;
             _tickTimer.Stop();
 
-            _footerStatusText.Text = "SpegniTra v1.0";
+            _footerStatusText.Text = "SpegniTra v1.1";
             _tray.UpdateState(false, false, false, string.Empty, TimeSpan.Zero);
 
             RefreshHome();
