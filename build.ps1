@@ -21,6 +21,7 @@ $sources = @(
     (Join-Path $root 'src\PowerController.cs'),
     (Join-Path $root 'src\Theme.cs'),
     (Join-Path $root 'src\CustomControls.cs'),
+    (Join-Path $root 'src\DistanceDial.cs'),
     (Join-Path $root 'src\TrayService.cs'),
     (Join-Path $root 'src\MainWindow.cs'),
     (Join-Path $root 'src\Program.cs')

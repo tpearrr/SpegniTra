@@ -28,6 +28,11 @@ namespace SpegniTra
 {
     public sealed class MainWindow : Window
     {
+        private const double AdjustFraction = 0.10;
+        // -10% non scende mai sotto questa soglia: evita di far scattare l'azione con un clic.
+        private const int MinRemainingAfterShortenSeconds = 60;
+        private const int DialCount = 4; // anello + 3 quadranti da lontano
+
         private readonly AppSettings _settings;
         private readonly TrayService _tray;
         private readonly DispatcherTimer _tickTimer;
@@ -35,12 +40,14 @@ namespace SpegniTra
         // Chrome / titlebar
         private Border _brandBadge;
         private Border _topAmbient;
+        private Button _backBtn;
         private Button _pinBtn;
         private System.Windows.Shapes.Path _pinIcon;
 
         // Views
         private Grid _setupView;
         private Grid _activeView;
+        private UIElement _currentView;
 
         // Setup controls
         private TextBlock _actionDescBlock;
@@ -70,6 +77,13 @@ namespace SpegniTra
         private TextBlock _bannerText;
         private Button _bannerActionBtn;
         private RadialProgressRing _ring;
+        private Grid _ringHost;
+        private DistanceDial _distanceDial;
+        private Grid _dialHost;
+        private TranslateTransform _dialSlide;
+        private readonly Ellipse[] _dialDots = new Ellipse[DialCount];
+        private double _dialDragStartX = double.NaN;
+        private DateTime _lastDialWheelUtc = DateTime.MinValue;
         private Border _activeActionBadge;
         private System.Windows.Shapes.Path _activeActionIcon;
         private TextBlock _activeActionLabel;
@@ -78,11 +92,15 @@ namespace SpegniTra
         private Ellipse _liveDot;
         private TextBlock _liveStatusText;
         private TextBlock _activeMetaText;
-        private StackPanel _quickAdjustRow;
-        private Button _pauseBtn;
-        private Button _activeTrayBtn;
+        private Grid _quickAdjustRow;
+        private Button _minusPercentBtn;
+        private Button _plusPercentBtn;
         private Button _cancelTimerBtn;
         private Button _executeNowBtn;
+        private MiniFlag _flagForce;
+        private MiniFlag _flagWarn;
+        private MiniFlag _flagTray;
+        private MiniFlag _flagNative;
 
         // Footer
         private TextBlock _footerStatusText;
@@ -92,15 +110,15 @@ namespace SpegniTra
         private TimerMode _selectedMode;
         private bool _timerActive;
         private bool _timerIsNative;
-        private bool _timerPaused;
+        private bool _homeWhileActive; // home aperta con la freccia mentre il timer continua
         private bool _warningFired;
         private bool _wakeMissed;
         private bool _forceExit;
         private PowerAction _activeAction;
         private DateTimeOffset _activeStartedUtc;
         private DateTimeOffset _activeTargetUtc;
-        private TimeSpan _pausedRemaining;
         private int _activeTotalSeconds;
+        private int _activeBaseSeconds; // durata impostata all'avvio, base fissa per +/-10%
         private bool _activeForce;
         private bool _activeWarn;
         private int _lastDisplayedSecond = -1;
@@ -220,6 +238,7 @@ namespace SpegniTra
             _activeView = BuildActiveView();
             _activeView.Visibility = Visibility.Collapsed;
             _activeView.Opacity = 0;
+            _currentView = _setupView;
 
             bodyHost.Children.Add(_setupView);
             bodyHost.Children.Add(_activeView);
@@ -286,6 +305,15 @@ namespace SpegniTra
             tagText.Foreground = Theme.TextMuted;
             tagPill.Child = tagText;
 
+            _backBtn = Theme.CreateIconButton(Theme.IconBack, 14, "Torna alla home (il timer continua)", Theme.BgCardHover, Theme.TextPrimary);
+            _backBtn.Margin = new Thickness(-6, 0, 8, 0);
+            _backBtn.Visibility = Visibility.Collapsed;
+            _backBtn.Click += delegate(object s, RoutedEventArgs e)
+            {
+                ShowHomeKeepingTimer();
+            };
+
+            brand.Children.Add(_backBtn);
             brand.Children.Add(_brandBadge);
             brand.Children.Add(titleText);
             brand.Children.Add(tagPill);
@@ -472,6 +500,7 @@ namespace SpegniTra
             _optForce.Toggled += delegate(object s, EventArgs e)
             {
                 _settings.ForceCloseApps = _optForce.IsChecked;
+                _activeForce = _optForce.IsChecked;
                 SettingsStore.Save(_settings);
             };
 
@@ -484,6 +513,7 @@ namespace SpegniTra
             _optWarn.Toggled += delegate(object s, EventArgs e)
             {
                 _settings.WarnBeforeAction = _optWarn.IsChecked;
+                _activeWarn = _optWarn.IsChecked;
                 SettingsStore.Save(_settings);
             };
 
@@ -503,7 +533,7 @@ namespace SpegniTra
                 "Modalità Windows",
                 "Usa shutdown.exe",
                 initialAccent,
-                "Registra il timer direttamente in Windows (continua anche se chiudi l'app, senza pausa). Solo per Spegnimento e Riavvio.");
+                "Registra il timer direttamente in Windows (continua anche se chiudi l'app). Solo per Spegnimento e Riavvio.");
             _optNative.Margin = new Thickness(4);
             _optNative.Toggled += delegate(object s, EventArgs e)
             {
@@ -523,7 +553,7 @@ namespace SpegniTra
             _startBtn = Theme.CreateGradientButton("Avvia spegnimento", 48, initialAccent, Theme.Lighten(initialAccent, 0.1));
             _startBtn.Click += delegate(object s, RoutedEventArgs e)
             {
-                StartConfiguredTimer();
+                StartOrReturnToTimer();
             };
             Grid.SetRow(_startBtn, 10);
             root.Children.Add(_startBtn);
@@ -683,16 +713,18 @@ namespace SpegniTra
         private Grid BuildActiveView()
         {
             Grid root = new Grid();
-            root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) }); // top spacer / banner
+            root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star), MinHeight = 52 }); // top spacer / banner
             root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto }); // ring
-            root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(24) }); // meta
-            root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(18) }); // gap
+            root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(20) }); // meta
+            root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(14) }); // puntini quadranti
             root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto }); // quick adjust
-            root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(18) }); // gap
-            root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(46) }); // buttons
+            root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(10) }); // gap
+            root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(40) }); // buttons
+            root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(8) }); // gap
+            root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(24) }); // flags
             root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) }); // bottom spacer
 
-            // Top Banner (warning / paused / native)
+            // Top Banner (warning / native)
             _bannerBorder = new Border();
             _bannerBorder.CornerRadius = new CornerRadius(11);
             _bannerBorder.BorderThickness = new Thickness(1);
@@ -735,12 +767,12 @@ namespace SpegniTra
             root.Children.Add(_bannerBorder);
 
             // Ring Center
-            Grid ringHost = new Grid();
-            ringHost.HorizontalAlignment = HorizontalAlignment.Center;
-            ringHost.VerticalAlignment = VerticalAlignment.Center;
+            _ringHost = new Grid();
+            _ringHost.HorizontalAlignment = HorizontalAlignment.Center;
+            _ringHost.VerticalAlignment = VerticalAlignment.Center;
 
             _ring = new RadialProgressRing();
-            ringHost.Children.Add(_ring);
+            _ringHost.Children.Add(_ring);
 
             StackPanel centerText = new StackPanel();
             centerText.HorizontalAlignment = HorizontalAlignment.Center;
@@ -769,11 +801,18 @@ namespace SpegniTra
             _activeCountdownText = new TextBlock();
             _activeCountdownText.Text = "00:00:00";
             _activeCountdownText.FontFamily = Theme.DisplayFont;
-            _activeCountdownText.FontSize = 40;
+            _activeCountdownText.FontSize = 64;
             _activeCountdownText.FontWeight = FontWeights.SemiBold;
             _activeCountdownText.Foreground = Theme.TextPrimary;
             _activeCountdownText.HorizontalAlignment = HorizontalAlignment.Center;
             System.Windows.Documents.Typography.SetNumeralAlignment(_activeCountdownText, FontNumeralAlignment.Tabular);
+
+            // Riduce il testo solo se non entra nell'anello (es. oltre 99 ore).
+            Viewbox countdownFit = new Viewbox();
+            countdownFit.StretchDirection = StretchDirection.DownOnly;
+            countdownFit.MaxWidth = 260;
+            countdownFit.HorizontalAlignment = HorizontalAlignment.Center;
+            countdownFit.Child = _activeCountdownText;
 
             _activeTargetText = new TextBlock();
             _activeTargetText.FontSize = 12;
@@ -801,13 +840,14 @@ namespace SpegniTra
             statusLine.Children.Add(_liveStatusText);
 
             centerText.Children.Add(_activeActionBadge);
-            centerText.Children.Add(_activeCountdownText);
+            centerText.Children.Add(countdownFit);
             centerText.Children.Add(_activeTargetText);
             centerText.Children.Add(statusLine);
-            ringHost.Children.Add(centerText);
+            _ringHost.Children.Add(centerText);
 
-            Grid.SetRow(ringHost, 1);
-            root.Children.Add(ringHost);
+            BuildDialHost();
+            Grid.SetRow(_dialHost, 1);
+            root.Children.Add(_dialHost);
 
             // Meta line
             _activeMetaText = new TextBlock();
@@ -817,77 +857,239 @@ namespace SpegniTra
             _activeMetaText.VerticalAlignment = VerticalAlignment.Center;
             Grid.SetRow(_activeMetaText, 2);
             root.Children.Add(_activeMetaText);
+            AddDialNavigation(root);
+            ApplyDial();
 
-            // Quick adjust pills (+5m, +10m, +15m, +30m)
-            _quickAdjustRow = new StackPanel();
-            _quickAdjustRow.Orientation = Orientation.Horizontal;
-            _quickAdjustRow.HorizontalAlignment = HorizontalAlignment.Center;
+            // Due pulsanti grandi: accorcia / allunga il timer del 10% della durata impostata
+            _quickAdjustRow = new Grid();
+            _quickAdjustRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            _quickAdjustRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(10) });
+            _quickAdjustRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
 
-            int[] adds = new int[] { 300, 600, 900, 1800 };
-            string[] addLabels = new string[] { "+5 min", "+10 min", "+15 min", "+30 min" };
-            for (int i = 0; i < adds.Length; i++)
+            _minusPercentBtn = CreateAdjustButton("−10%");
+            _minusPercentBtn.Click += delegate(object s, RoutedEventArgs e)
             {
-                Button b = Theme.CreateChipButton(addLabels[i]);
-                b.Height = 32;
-                b.MinWidth = 76;
-                b.Padding = new Thickness(12, 0, 12, 0);
-                b.Margin = new Thickness(4, 0, 4, 0);
-                int capturedAdd = adds[i];
-                b.Click += delegate(object s, RoutedEventArgs e)
-                {
-                    AddSecondsToActiveTimer(capturedAdd);
-                };
-                _quickAdjustRow.Children.Add(b);
-            }
+                ShortenActiveTimer();
+            };
+
+            _plusPercentBtn = CreateAdjustButton("+10%");
+            _plusPercentBtn.Click += delegate(object s, RoutedEventArgs e)
+            {
+                AddSecondsToActiveTimer(GetAdjustStepSeconds());
+            };
+
+            Grid.SetColumn(_minusPercentBtn, 0);
+            Grid.SetColumn(_plusPercentBtn, 2);
+            _quickAdjustRow.Children.Add(_minusPercentBtn);
+            _quickAdjustRow.Children.Add(_plusPercentBtn);
             Grid.SetRow(_quickAdjustRow, 4);
             root.Children.Add(_quickAdjustRow);
 
-            // Action Buttons Row
+            // Annulla a tutta larghezza; "Esegui ora" compare accanto solo se il timer e scaduto in sospensione
             Grid ctrlGrid = new Grid();
             ctrlGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             ctrlGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(10) });
             ctrlGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            ctrlGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(10) });
-            ctrlGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
 
-            _pauseBtn = Theme.CreateSecondaryButton("Pausa", 44);
-            _pauseBtn.Click += delegate(object s, RoutedEventArgs e)
-            {
-                TogglePause();
-            };
-
-            _executeNowBtn = Theme.CreateGradientButton("Esegui ora", 44, Theme.DangerColor, Theme.ParseHex("#FF8A5B"));
-            _executeNowBtn.Visibility = Visibility.Collapsed;
+            _executeNowBtn = Theme.CreateGradientButton("Esegui ora", 40, Theme.DangerColor, Theme.ParseHex("#FF8A5B"));
             _executeNowBtn.Click += delegate(object s, RoutedEventArgs e)
             {
                 ExecuteActiveNow();
             };
 
-            _activeTrayBtn = Theme.CreateSecondaryButton("In tray", 44);
-            _activeTrayBtn.Click += delegate(object s, RoutedEventArgs e)
-            {
-                HideToTray(true);
-            };
-
-            _cancelTimerBtn = Theme.CreateDangerOutlineButton("Annulla", 44);
+            _cancelTimerBtn = Theme.CreateDangerOutlineButton("Annulla", 40);
             _cancelTimerBtn.Click += delegate(object s, RoutedEventArgs e)
             {
                 CancelActiveTimer(true);
             };
 
-            Grid.SetColumn(_pauseBtn, 0);
             Grid.SetColumn(_executeNowBtn, 0);
-            Grid.SetColumn(_activeTrayBtn, 2);
-            Grid.SetColumn(_cancelTimerBtn, 4);
+            SetExecuteNowVisible(false);
 
-            ctrlGrid.Children.Add(_pauseBtn);
             ctrlGrid.Children.Add(_executeNowBtn);
-            ctrlGrid.Children.Add(_activeTrayBtn);
             ctrlGrid.Children.Add(_cancelTimerBtn);
             Grid.SetRow(ctrlGrid, 6);
             root.Children.Add(ctrlGrid);
 
+            StackPanel flagsRow = BuildActiveFlagsRow();
+            Grid.SetRow(flagsRow, 8);
+            root.Children.Add(flagsRow);
+
             return root;
+        }
+
+        // Contenitore scorrevole: rotella, trascinamento, frecce a schermo o tasti sinistra/destra.
+        private void BuildDialHost()
+        {
+            _distanceDial = new DistanceDial();
+            _distanceDial.HorizontalAlignment = HorizontalAlignment.Center;
+            _distanceDial.VerticalAlignment = VerticalAlignment.Center;
+
+            _dialSlide = new TranslateTransform();
+            Grid slider = new Grid();
+            slider.RenderTransform = _dialSlide;
+            slider.Children.Add(_ringHost);
+            slider.Children.Add(_distanceDial);
+
+            _dialHost = new Grid();
+            _dialHost.Background = Brushes.Transparent; // riceve il mouse anche negli spazi vuoti
+            _dialHost.Children.Add(slider);
+
+            _dialHost.MouseWheel += delegate(object s, MouseWheelEventArgs e)
+            {
+                e.Handled = true;
+                DateTime now = DateTime.UtcNow;
+                if ((now - _lastDialWheelUtc).TotalMilliseconds < 250) return; // un quadrante per scatto
+                _lastDialWheelUtc = now;
+                ChangeDial(e.Delta > 0 ? -1 : 1);
+            };
+            _dialHost.MouseLeftButtonDown += delegate(object s, MouseButtonEventArgs e)
+            {
+                _dialDragStartX = e.GetPosition(_dialHost).X;
+                _dialHost.CaptureMouse();
+            };
+            _dialHost.MouseLeftButtonUp += delegate(object s, MouseButtonEventArgs e)
+            {
+                double dx = e.GetPosition(_dialHost).X - _dialDragStartX;
+                _dialDragStartX = double.NaN;
+                _dialHost.ReleaseMouseCapture();
+                if (Math.Abs(dx) >= 40) ChangeDial(dx > 0 ? -1 : 1);
+            };
+        }
+
+        private void AddDialNavigation(Grid root)
+        {
+            Button prev = Theme.CreateIconButton(Theme.IconChevronLeft, 13, "Quadrante precedente", Theme.BgCardHover, Theme.TextSecondary);
+            Button next = Theme.CreateIconButton(Theme.IconChevronRight, 13, "Quadrante successivo", Theme.BgCardHover, Theme.TextSecondary);
+            prev.Width = next.Width = 44;
+            prev.HorizontalAlignment = HorizontalAlignment.Left;
+            next.HorizontalAlignment = HorizontalAlignment.Right;
+            prev.Click += delegate(object s, RoutedEventArgs e) { ChangeDial(-1); };
+            next.Click += delegate(object s, RoutedEventArgs e) { ChangeDial(1); };
+            Button[] buttons = new Button[] { prev, next };
+            foreach (Button b in buttons)
+            {
+                Grid.SetRow(b, 2);
+                Grid.SetRowSpan(b, 2);
+                root.Children.Add(b);
+            }
+
+            StackPanel dots = new StackPanel();
+            dots.Orientation = Orientation.Horizontal;
+            dots.HorizontalAlignment = HorizontalAlignment.Center;
+            dots.VerticalAlignment = VerticalAlignment.Center;
+            dots.IsHitTestVisible = false;
+            for (int i = 0; i < DialCount; i++)
+            {
+                Ellipse dot = new Ellipse();
+                dot.Width = 5;
+                dot.Height = 5;
+                dot.Margin = new Thickness(3, 0, 3, 0);
+                _dialDots[i] = dot;
+                dots.Children.Add(dot);
+            }
+            Grid.SetRow(dots, 3);
+            root.Children.Add(dots);
+        }
+
+        private void ChangeDial(int direction)
+        {
+            _settings.TimerDial = (_settings.TimerDial + direction + DialCount) % DialCount;
+            SettingsStore.Save(_settings);
+            ApplyDial();
+            RenderActiveTick(true);
+
+            CubicEase ease = new CubicEase();
+            ease.EasingMode = EasingMode.EaseOut;
+            DoubleAnimation slide = new DoubleAnimation(direction * 60, 0, TimeSpan.FromMilliseconds(180));
+            slide.EasingFunction = ease;
+            _dialSlide.BeginAnimation(TranslateTransform.XProperty, slide);
+            _dialHost.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(180)));
+        }
+
+        private void ApplyDial()
+        {
+            int dial = _settings.TimerDial;
+            _ringHost.Visibility = dial == 0 ? Visibility.Visible : Visibility.Collapsed;
+            _distanceDial.Visibility = dial == 0 ? Visibility.Collapsed : Visibility.Visible;
+            if (dial > 0) _distanceDial.SetStyle((DistanceDialStyle)(dial - 1));
+
+            for (int i = 0; i < DialCount; i++)
+            {
+                _dialDots[i].Fill = i == dial ? Theme.TextPrimary : Theme.BorderHover;
+            }
+        }
+
+        private StackPanel BuildActiveFlagsRow()
+        {
+            StackPanel row = new StackPanel();
+            row.Orientation = Orientation.Horizontal;
+            row.HorizontalAlignment = HorizontalAlignment.Center;
+
+            Color accent = Theme.ParseHex(ActionMeta.Get(_selectedAction).AccentHex);
+
+            _flagForce = new MiniFlag("Forza app", accent);
+            _flagForce.ToolTip = "Forza la chiusura delle applicazioni ancora aperte prima di eseguire l'azione.";
+            _flagForce.Toggled += delegate(object s, EventArgs e)
+            {
+                _activeForce = _flagForce.IsChecked;
+                _settings.ForceCloseApps = _flagForce.IsChecked;
+                _optForce.SetChecked(_flagForce.IsChecked, false);
+                SettingsStore.Save(_settings);
+            };
+
+            _flagWarn = new MiniFlag("Avviso 60s", accent);
+            _flagWarn.ToolTip = "Mostra un avviso e un suono 60 secondi prima della scadenza (solo timer interno).";
+            _flagWarn.Toggled += delegate(object s, EventArgs e)
+            {
+                _activeWarn = _flagWarn.IsChecked;
+                _settings.WarnBeforeAction = _flagWarn.IsChecked;
+                _optWarn.SetChecked(_flagWarn.IsChecked, false);
+                SettingsStore.Save(_settings);
+                RenderActiveTick(true);
+            };
+
+            _flagTray = new MiniFlag("Riduci in tray", accent);
+            _flagTray.ToolTip = "Riduce SpegniTra nella barra di sistema all'avvio del timer (vale dal prossimo avvio).";
+            _flagTray.Toggled += delegate(object s, EventArgs e)
+            {
+                _settings.MinimizeToTrayOnStart = _flagTray.IsChecked;
+                _optTray.SetChecked(_flagTray.IsChecked, false);
+                SettingsStore.Save(_settings);
+            };
+
+            _flagNative = new MiniFlag("Modalità Windows", accent);
+            _flagNative.ToolTip = "Si sceglie prima dell'avvio: non modificabile a timer in corso.";
+            _flagNative.IsEnabled = false;
+
+            row.Children.Add(_flagForce);
+            row.Children.Add(_flagWarn);
+            row.Children.Add(_flagTray);
+            row.Children.Add(_flagNative);
+            return row;
+        }
+
+        private void SyncActiveFlags(ActionMeta meta, Color accent)
+        {
+            _flagForce.SetAccent(accent);
+            _flagWarn.SetAccent(accent);
+            _flagTray.SetAccent(accent);
+            _flagNative.SetAccent(accent);
+
+            // Con shutdown.exe /t > 0 la chiusura forzata e implicita e l'avviso e gestito da Windows.
+            _flagForce.SetChecked(meta.SupportsForce && (_timerIsNative || _activeForce));
+            _flagForce.IsEnabled = meta.SupportsForce && !_timerIsNative;
+            _flagWarn.SetChecked(!_timerIsNative && _activeWarn);
+            _flagWarn.IsEnabled = !_timerIsNative;
+            _flagTray.SetChecked(_settings.MinimizeToTrayOnStart);
+            _flagNative.SetChecked(_timerIsNative);
+        }
+
+        private void SetExecuteNowVisible(bool visible)
+        {
+            _executeNowBtn.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+            Grid.SetColumn(_cancelTimerBtn, visible ? 2 : 0);
+            Grid.SetColumnSpan(_cancelTimerBtn, visible ? 1 : 3);
         }
 
         private UIElement BuildFooter()
@@ -966,6 +1168,15 @@ namespace SpegniTra
             return btn;
         }
 
+        private static Button CreateAdjustButton(string label)
+        {
+            Button btn = Theme.CreateSecondaryButton(label, 64);
+            btn.FontFamily = Theme.DisplayFont;
+            btn.FontSize = 26;
+            ToolTipService.SetShowOnDisabled(btn, true);
+            return btn;
+        }
+
         private static TextBlock CreateColonSeparator(bool hasCaption)
         {
             TextBlock tb = new TextBlock();
@@ -986,10 +1197,6 @@ namespace SpegniTra
             _tray.OpenRequested += delegate(object s, EventArgs e)
             {
                 RestoreFromTray();
-            };
-            _tray.TogglePauseRequested += delegate(object s, EventArgs e)
-            {
-                TogglePause();
             };
             _tray.Add10MinutesRequested += delegate(object s, EventArgs e)
             {
@@ -1055,7 +1262,6 @@ namespace SpegniTra
 
                 _timerActive = true;
                 _timerIsNative = true;
-                _timerPaused = false;
                 _warningFired = false;
                 _wakeMissed = false;
                 _activeAction = _settings.NativeTimerAction;
@@ -1264,6 +1470,13 @@ namespace SpegniTra
 
         private void UpdateStartButtonText()
         {
+            if (_timerActive)
+            {
+                TimeSpan remaining = _wakeMissed ? TimeSpan.Zero : (_activeTargetUtc - DateTimeOffset.UtcNow);
+                _startBtn.Content = "Torna al timer  ·  " + TimeFormatHelper.FormatClock(TimeSpan.FromSeconds(Math.Max(0, Math.Ceiling(remaining.TotalSeconds))));
+                return;
+            }
+
             ActionMeta meta = ActionMeta.Get(_selectedAction);
             if (_selectedMode == TimerMode.Countdown)
             {
@@ -1286,6 +1499,19 @@ namespace SpegniTra
                     meta.CtaVerb,
                     target.Hour,
                     target.Minute);
+            }
+        }
+
+        private void StartOrReturnToTimer()
+        {
+            if (_timerActive)
+            {
+                ShowActiveView(true);
+                RenderActiveTick(true);
+            }
+            else
+            {
+                StartConfiguredTimer();
             }
         }
 
@@ -1380,13 +1606,13 @@ namespace SpegniTra
 
             _timerActive = true;
             _timerIsNative = useNative;
-            _timerPaused = false;
             _warningFired = (totalSeconds <= 60); // Evita avviso istantaneo se il timer parte gia sotto 60s.
             _wakeMissed = false;
             _activeAction = action;
             _activeStartedUtc = DateTimeOffset.UtcNow;
             _activeTargetUtc = targetUtc;
             _activeTotalSeconds = Math.Max(1, totalSeconds);
+            _activeBaseSeconds = _activeTotalSeconds;
             _activeForce = force;
             _activeWarn = warn;
             _lastDisplayedSecond = -1;
@@ -1408,6 +1634,7 @@ namespace SpegniTra
             Color accentEnd = Theme.ParseHex(meta.AccentEndHex);
 
             _ring.SetAccent(accent, accentEnd);
+            _distanceDial.SetAccent(accent, accentEnd);
             _brandBadge.Background = new LinearGradientBrush(accent, accentEnd, new Point(0, 0), new Point(1, 1));
             _topAmbient.Background = new LinearGradientBrush(
                 Theme.WithAlpha(accent, 22),
@@ -1423,64 +1650,75 @@ namespace SpegniTra
             _liveDot.Fill = new SolidColorBrush(accent);
 
             _quickAdjustRow.Visibility = _timerIsNative ? Visibility.Collapsed : Visibility.Visible;
-            _pauseBtn.Visibility = _timerIsNative ? Visibility.Collapsed : Visibility.Visible;
-            _executeNowBtn.Visibility = Visibility.Collapsed;
+            SetExecuteNowVisible(_wakeMissed);
+            SyncActiveFlags(meta, accent);
+            _homeWhileActive = false;
+            _backBtn.Visibility = Visibility.Visible;
             _cancelTimerBtn.Content = _timerIsNative ? "Annulla (Win)" : "Annulla";
             _footerStatusText.Text = _timerIsNative ? "Timer Windows nativo" : "Timer interno attivo";
 
             UpdateBannerState(TimeSpan.FromSeconds(_activeTotalSeconds));
 
-            if (animate)
-            {
-                FadeSwitch(_setupView, _activeView);
-            }
-            else
-            {
-                _setupView.Visibility = Visibility.Collapsed;
-                _setupView.Opacity = 0;
-                _activeView.Visibility = Visibility.Visible;
-                _activeView.Opacity = 1;
-            }
+            SwitchView(_activeView, animate);
         }
 
         private void ShowSetupView(bool animate)
         {
             _timerActive = false;
             _timerIsNative = false;
-            _timerPaused = false;
             _wakeMissed = false;
             _warningFired = false;
+            _homeWhileActive = false;
             _tickTimer.Stop();
 
             _footerStatusText.Text = "SpegniTra v1.0";
             _tray.UpdateState(false, false, false, string.Empty, TimeSpan.Zero);
 
+            RefreshHome();
+            SwitchView(_setupView, animate);
+        }
+
+        private void ShowHomeKeepingTimer()
+        {
+            if (!_timerActive) return;
+
+            _homeWhileActive = true;
+            RefreshHome();
+            SwitchView(_setupView, true);
+        }
+
+        private void RefreshHome()
+        {
+            _backBtn.Visibility = Visibility.Collapsed;
             ApplyActionTheme();
             UpdateExactPreview();
             UpdateStartButtonText();
-
-            if (animate)
-            {
-                FadeSwitch(_activeView, _setupView);
-            }
-            else
-            {
-                _activeView.Visibility = Visibility.Collapsed;
-                _activeView.Opacity = 0;
-                _setupView.Visibility = Visibility.Visible;
-                _setupView.Opacity = 1;
-            }
         }
 
-        private static void FadeSwitch(UIElement hide, UIElement show)
+        private void SwitchView(UIElement show, bool animate)
         {
+            if (show == _currentView) return;
+
+            UIElement hide = _currentView;
+            _currentView = show;
             show.Visibility = Visibility.Visible;
-            show.Opacity = 0;
+
+            if (!animate)
+            {
+                // Rimuove le animazioni precedenti: il loro valore finale prevarrebbe su Opacity.
+                hide.BeginAnimation(UIElement.OpacityProperty, null);
+                show.BeginAnimation(UIElement.OpacityProperty, null);
+                hide.Visibility = Visibility.Collapsed;
+                hide.Opacity = 0;
+                show.Opacity = 1;
+                return;
+            }
 
             DoubleAnimation fadeOut = new DoubleAnimation(1, 0, TimeSpan.FromMilliseconds(140));
             fadeOut.Completed += delegate(object s, EventArgs e)
             {
-                hide.Visibility = Visibility.Collapsed;
+                // Se nel frattempo si e tornati su questa vista, non nasconderla.
+                if (hide != _currentView) hide.Visibility = Visibility.Collapsed;
             };
             hide.BeginAnimation(UIElement.OpacityProperty, fadeOut);
 
@@ -1497,7 +1735,7 @@ namespace SpegniTra
             if (!_timerActive) return;
 
             _pulsePhase = (_pulsePhase + 1) % 8;
-            if (!_timerPaused && !_wakeMissed)
+            if (!_wakeMissed)
             {
                 _liveDot.Opacity = (_pulsePhase < 4) ? 1.0 : 0.35;
             }
@@ -1514,9 +1752,9 @@ namespace SpegniTra
             if (!_timerActive) return;
 
             TimeSpan remaining;
-            if (_timerPaused || _wakeMissed)
+            if (_wakeMissed)
             {
-                remaining = _pausedRemaining;
+                remaining = TimeSpan.Zero;
             }
             else
             {
@@ -1536,9 +1774,8 @@ namespace SpegniTra
                     if (remaining.TotalSeconds < -120)
                     {
                         _wakeMissed = true;
-                        _pausedRemaining = TimeSpan.Zero;
-                        _pauseBtn.Visibility = Visibility.Collapsed;
-                        _executeNowBtn.Visibility = Visibility.Visible;
+                        if (_homeWhileActive) ShowActiveView(false);
+                        SetExecuteNowVisible(true);
                         _quickAdjustRow.Visibility = Visibility.Visible;
                         _liveStatusText.Text = "SCADUTO";
                         _liveDot.Fill = Theme.Warning;
@@ -1560,10 +1797,11 @@ namespace SpegniTra
             }
             _lastDisplayedSecond = wholeSec;
 
-            // Avviso 60s prima (solo modalita interna e non in pausa)
-            if (!_timerIsNative && !_timerPaused && !_wakeMissed && _activeWarn && !_warningFired && wholeSec <= 60)
+            // Avviso 60s prima (solo modalita interna)
+            if (!_timerIsNative && !_wakeMissed && _activeWarn && !_warningFired && wholeSec <= 60)
             {
                 _warningFired = true;
+                if (_homeWhileActive) ShowActiveView(false);
                 ActionMeta warnMeta = ActionMeta.Get(_activeAction);
                 try { SystemSounds.Exclamation.Play(); } catch { }
                 RestoreFromTray();
@@ -1576,18 +1814,14 @@ namespace SpegniTra
             TimeSpan displaySpan = TimeSpan.FromSeconds(Math.Max(0, wholeSec));
             string clock = TimeFormatHelper.FormatClock(displaySpan);
             _activeCountdownText.Text = clock;
-            _activeCountdownText.FontSize = (displaySpan.TotalHours >= 100) ? 33 : 40;
+            UpdateAdjustButtons(remaining);
+            if (_homeWhileActive) UpdateStartButtonText();
 
             double progress = Math.Max(0.0, Math.Min(1.0, remaining.TotalSeconds / _activeTotalSeconds));
             _ring.SetProgress(progress);
+            _distanceDial.SetTime(wholeSec, progress);
 
-            if (_timerPaused)
-            {
-                _activeTargetText.Text = "Conto alla rovescia fermo";
-                _liveStatusText.Text = "IN PAUSA";
-                _liveDot.Fill = Theme.Warning;
-            }
-            else if (_wakeMissed)
+            if (_wakeMissed)
             {
                 _activeTargetText.Text = "Scaduto in sospensione";
                 _liveStatusText.Text = "IN ATTESA";
@@ -1612,11 +1846,19 @@ namespace SpegniTra
                 localStart.Hour,
                 localStart.Minute,
                 TimeFormatHelper.FormatHuman(TimeSpan.FromSeconds(_activeTotalSeconds)));
+            if (_settings.TimerDial > 0)
+            {
+                // I quadranti da lontano non mostrano azione e orario: li riporta questa riga.
+                DateTimeOffset end = _activeTargetUtc.ToLocalTime();
+                _activeMetaText.Text = _wakeMissed
+                    ? "Scaduto in sospensione"
+                    : string.Format(CultureInfo.InvariantCulture, "{0} alle {1:00}:{2:00}", CapFirst(ActionMeta.Get(_activeAction).Noun), end.Hour, end.Minute);
+            }
 
             UpdateBannerState(displaySpan);
 
             ActionMeta meta = ActionMeta.Get(_activeAction);
-            _tray.UpdateState(true, _timerIsNative, _timerPaused || _wakeMissed, meta.Noun, displaySpan);
+            _tray.UpdateState(true, _timerIsNative, _wakeMissed, meta.Noun, displaySpan);
         }
 
         private void UpdateBannerState(TimeSpan remaining)
@@ -1627,7 +1869,7 @@ namespace SpegniTra
                 return;
             }
 
-            if (!_timerIsNative && !_timerPaused && _activeWarn && remaining.TotalSeconds <= 60)
+            if (!_timerIsNative && _activeWarn && remaining.TotalSeconds <= 60)
             {
                 ActionMeta meta = ActionMeta.Get(_activeAction);
                 ApplyBannerStyle(
@@ -1635,12 +1877,6 @@ namespace SpegniTra
                     Theme.IconAlert,
                     string.Format("{0} imminente tra {1}s. Puoi posticipare o annullare.", CapFirst(meta.Noun), (int)Math.Ceiling(remaining.TotalSeconds)),
                     true);
-                return;
-            }
-
-            if (_timerPaused)
-            {
-                ApplyBannerStyle(Theme.WarningColor, Theme.IconClock, "Timer in pausa. Premi Riprendi quando vuoi continuare.", false);
                 return;
             }
 
@@ -1702,26 +1938,36 @@ namespace SpegniTra
             TriggerLocalExecution();
         }
 
-        private void TogglePause()
+        private int GetAdjustStepSeconds()
+        {
+            return Math.Max(1, (int)Math.Round(_activeBaseSeconds * AdjustFraction));
+        }
+
+        private int GetShortenSeconds(TimeSpan remaining)
+        {
+            int available = (int)Math.Floor(remaining.TotalSeconds) - MinRemainingAfterShortenSeconds;
+            return Math.Max(0, Math.Min(GetAdjustStepSeconds(), available));
+        }
+
+        private void ShortenActiveTimer()
         {
             if (!_timerActive || _timerIsNative || _wakeMissed) return;
 
-            if (_timerPaused)
+            int seconds = GetShortenSeconds(_activeTargetUtc - DateTimeOffset.UtcNow);
+            if (seconds > 0)
             {
-                _timerPaused = false;
-                _activeTargetUtc = DateTimeOffset.UtcNow.Add(_pausedRemaining);
-                _pauseBtn.Content = "Pausa";
+                AddSecondsToActiveTimer(-seconds);
             }
-            else
-            {
-                _timerPaused = true;
-                TimeSpan rem = _activeTargetUtc - DateTimeOffset.UtcNow;
-                _pausedRemaining = rem.TotalSeconds > 0 ? rem : TimeSpan.Zero;
-                _pauseBtn.Content = "Riprendi";
-            }
+        }
 
-            _lastDisplayedSecond = -1;
-            RenderActiveTick(true);
+        private void UpdateAdjustButtons(TimeSpan remaining)
+        {
+            int shorten = _wakeMissed ? 0 : GetShortenSeconds(remaining);
+            _minusPercentBtn.IsEnabled = shorten > 0;
+            _minusPercentBtn.ToolTip = shorten > 0
+                ? string.Format("Toglie {0}", TimeFormatHelper.FormatHuman(TimeSpan.FromSeconds(shorten)))
+                : "Non disponibile nell'ultimo minuto";
+            _plusPercentBtn.ToolTip = string.Format("Aggiunge {0}", TimeFormatHelper.FormatHuman(TimeSpan.FromSeconds(GetAdjustStepSeconds())));
         }
 
         private void AddSecondsToActiveTimer(int addSeconds)
@@ -1731,20 +1977,9 @@ namespace SpegniTra
             if (_wakeMissed)
             {
                 _wakeMissed = false;
-                _timerPaused = false;
-                _executeNowBtn.Visibility = Visibility.Collapsed;
-                _pauseBtn.Visibility = Visibility.Visible;
-                _pauseBtn.Content = "Pausa";
+                SetExecuteNowVisible(false);
                 _activeTargetUtc = DateTimeOffset.UtcNow.AddSeconds(addSeconds);
                 _activeTotalSeconds = Math.Max(addSeconds, 1);
-            }
-            else if (_timerPaused)
-            {
-                _pausedRemaining = _pausedRemaining.Add(TimeSpan.FromSeconds(addSeconds));
-                if (_pausedRemaining.TotalSeconds > _activeTotalSeconds)
-                {
-                    _activeTotalSeconds = (int)Math.Ceiling(_pausedRemaining.TotalSeconds);
-                }
             }
             else
             {
@@ -1828,7 +2063,7 @@ namespace SpegniTra
             if (notify && _timerActive)
             {
                 ActionMeta meta = ActionMeta.Get(_activeAction);
-                TimeSpan rem = _timerPaused ? _pausedRemaining : (_activeTargetUtc - DateTimeOffset.UtcNow);
+                TimeSpan rem = _activeTargetUtc - DateTimeOffset.UtcNow;
                 _tray.ShowNotification(
                     "SpegniTra è in esecuzione",
                     string.Format("{0} programmato tra {1}. Clicca l'icona nella tray per riaprire.", CapFirst(meta.Noun), TimeFormatHelper.FormatHuman(rem)),
@@ -1879,14 +2114,14 @@ namespace SpegniTra
                 return;
             }
 
-            if (e.Key == Key.Enter && !_timerActive)
+            if (e.Key == Key.Enter && (!_timerActive || _homeWhileActive))
             {
-                StartConfiguredTimer();
+                StartOrReturnToTimer();
                 e.Handled = true;
             }
-            else if (e.Key == Key.Space && _timerActive && !_timerIsNative)
+            else if ((e.Key == Key.Left || e.Key == Key.Right) && _timerActive && !_homeWhileActive)
             {
-                TogglePause();
+                ChangeDial(e.Key == Key.Left ? -1 : 1);
                 e.Handled = true;
             }
             else if (e.Key == Key.Escape && _timerActive)

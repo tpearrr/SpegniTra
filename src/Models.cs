@@ -177,6 +177,7 @@ namespace SpegniTra
         public bool MinimizeToTrayOnStart { get; set; }
         public bool UseNativeWindowsTimer { get; set; }
         public bool AlwaysOnTop { get; set; }
+        public int TimerDial { get; set; } // 0 = anello, 1..3 = quadranti da lontano
 
         public bool NativeTimerActive { get; set; }
         public PowerAction NativeTimerAction { get; set; }
@@ -196,6 +197,7 @@ namespace SpegniTra
             MinimizeToTrayOnStart = false;
             UseNativeWindowsTimer = false;
             AlwaysOnTop = false;
+            TimerDial = 0;
             NativeTimerActive = false;
             NativeTimerAction = PowerAction.Shutdown;
             NativeTimerTargetUtcTicks = 0;
@@ -260,6 +262,7 @@ namespace SpegniTra
                 s.MinimizeToTrayOnStart = ParseBool(map, "MinimizeToTrayOnStart", s.MinimizeToTrayOnStart);
                 s.UseNativeWindowsTimer = ParseBool(map, "UseNativeWindowsTimer", s.UseNativeWindowsTimer);
                 s.AlwaysOnTop = ParseBool(map, "AlwaysOnTop", s.AlwaysOnTop);
+                s.TimerDial = Clamp(ParseInt(map, "TimerDial", s.TimerDial), 0, 3);
 
                 s.NativeTimerActive = ParseBool(map, "NativeTimerActive", false);
                 s.NativeTimerAction = ParseEnum(map, "NativeTimerAction", PowerAction.Shutdown);
@@ -301,6 +304,7 @@ namespace SpegniTra
                 sb.AppendLine("MinimizeToTrayOnStart=" + (s.MinimizeToTrayOnStart ? "1" : "0"));
                 sb.AppendLine("UseNativeWindowsTimer=" + (s.UseNativeWindowsTimer ? "1" : "0"));
                 sb.AppendLine("AlwaysOnTop=" + (s.AlwaysOnTop ? "1" : "0"));
+                sb.AppendLine("TimerDial=" + s.TimerDial.ToString(CultureInfo.InvariantCulture));
                 sb.AppendLine("NativeTimerActive=" + (s.NativeTimerActive ? "1" : "0"));
                 sb.AppendLine("NativeTimerAction=" + s.NativeTimerAction.ToString());
                 sb.AppendLine("NativeTimerTargetUtcTicks=" + s.NativeTimerTargetUtcTicks.ToString(CultureInfo.InvariantCulture));
