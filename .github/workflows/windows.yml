@@ -37,28 +37,36 @@ jobs:
             [System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen(0, 0, 0, 0, $bmp.Size)
             $bmp.Save("$PWD\shots\$name.png")
           }
-          function Button($name) {
-            $root = [System.Windows.Automation.AutomationElement]::RootElement
-            $pidCond = [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::ProcessIdProperty, $app.Id)
-            $nameCond = [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::NameProperty, $name)
-            $window = $root.FindFirst('Children', $pidCond)
-            $el = $window.FindFirst('Descendants', $nameCond)
-            if (-not $el) { throw "Pulsante '$name' non trovato" }
-            $el.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+          Add-Type -Namespace Native -Name Mouse -MemberDefinition @'
+            [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+            [DllImport("user32.dll")] public static extern void mouse_event(uint flags, int x, int y, int data, IntPtr extra);
+          '@
+          $cond = [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::ProcessIdProperty, $app.Id)
+          $rect = [System.Windows.Automation.AutomationElement]::RootElement.FindFirst('Children', $cond).Current.BoundingRectangle
+          # Coordinate relative all'angolo della finestra (484 x 656).
+          function Move($x, $y) {
+            [Native.Mouse]::SetCursorPos($rect.X + $x, $rect.Y + $y) | Out-Null
+            Start-Sleep -Milliseconds 150
           }
-          function Key($k) {
-            (New-Object -ComObject WScript.Shell).AppActivate($app.Id) | Out-Null
-            [System.Windows.Forms.SendKeys]::SendWait($k)
+          function Click($x, $y) {
+            Move $x $y
+            [Native.Mouse]::mouse_event(2, 0, 0, 0, [IntPtr]::Zero)
+            [Native.Mouse]::mouse_event(4, 0, 0, 0, [IntPtr]::Zero)
           }
+          function Wheel($delta) { [Native.Mouse]::mouse_event(0x800, 0, 0, $delta, [IntPtr]::Zero) }
 
           Shot '1-home'
-          Key '{ENTER}'; Shot '2-anello'
-          Key '{RIGHT}'; Shot '3-riga'
-          Key '{RIGHT}'; Shot '4-due-righe'
-          Key '{RIGHT}'; Shot '5-minuti'
-          Button "$([char]0x2212)10%"; Shot '6-meno10'
-          Button '+10%'; Button '+10%'; Shot '7-piu20'
-          Button 'Annulla'; Shot '8-annullato'
+          Click 242 590; Shot '2-anello'
+          Click 438 446; Shot '3-riga'
+          Move 242 260; Wheel -120; Shot '4-due-righe'
+          [System.Windows.Forms.SendKeys]::SendWait('{RIGHT}'); Shot '5-minuti'
+          Click 130 497; Shot '6-meno10'
+          Click 354 497; Click 354 497; Shot '7-piu20'
+          Click 27 22; Shot '8-home-con-timer'
+          Click 242 590; Shot '9-di-nuovo-timer'
+          Click 242 559; Shot '10-annullato'
+          $distinct = (Get-ChildItem shots | Get-FileHash | Select-Object -Unique Hash).Count
+          if ($distinct -lt 8) { throw "Le schermate non cambiano: solo $distinct diverse" }
           Stop-Process -Id $app.Id
 
       - uses: actions/upload-artifact@v4
