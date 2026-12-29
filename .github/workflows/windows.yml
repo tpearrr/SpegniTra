@@ -44,12 +44,12 @@ jobs:
           $cond = [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::ProcessIdProperty, $app.Id)
           $rect = [System.Windows.Automation.AutomationElement]::RootElement.FindFirst('Children', $cond).Current.BoundingRectangle
           # Coordinate relative all'angolo della finestra (484 x 656).
-          function Move($x, $y) {
+          function PointAt($x, $y) {
             [Native.Mouse]::SetCursorPos($rect.X + $x, $rect.Y + $y) | Out-Null
             Start-Sleep -Milliseconds 150
           }
           function Click($x, $y) {
-            Move $x $y
+            PointAt $x $y
             [Native.Mouse]::mouse_event(2, 0, 0, 0, [IntPtr]::Zero)
             [Native.Mouse]::mouse_event(4, 0, 0, 0, [IntPtr]::Zero)
           }
@@ -58,7 +58,7 @@ jobs:
           Shot '1-home'
           Click 242 590; Shot '2-anello'
           Click 438 446; Shot '3-riga'
-          Move 242 260; Wheel -120; Shot '4-due-righe'
+          PointAt 242 260; Wheel -120; Shot '4-due-righe'
           [System.Windows.Forms.SendKeys]::SendWait('{RIGHT}'); Shot '5-minuti'
           Click 130 497; Shot '6-meno10'
           Click 354 497; Click 354 497; Shot '7-piu20'
