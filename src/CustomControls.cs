@@ -360,6 +360,101 @@ namespace SpegniTra
         }
     }
 
+    // Versione compatta di OptionCard: casella + etichetta su una riga.
+    public sealed class MiniFlag : Border
+    {
+        public event EventHandler Toggled;
+
+        private readonly Border _box;
+        private readonly Path _check;
+        private readonly TextBlock _label;
+        private Color _accentColor;
+        private bool _isChecked;
+
+        public MiniFlag(string label, Color accent)
+        {
+            _accentColor = accent;
+            Background = Brushes.Transparent;
+            Padding = new Thickness(7, 4, 7, 4);
+            Cursor = Cursors.Hand;
+            VerticalAlignment = VerticalAlignment.Center;
+            ToolTipService.SetShowOnDisabled(this, true);
+
+            _check = Theme.CreateIcon(Theme.IconCheck, 8, Theme.BgWindow, 2.0, false);
+            _check.HorizontalAlignment = HorizontalAlignment.Center;
+            _check.VerticalAlignment = VerticalAlignment.Center;
+
+            _box = new Border();
+            _box.Width = 14;
+            _box.Height = 14;
+            _box.CornerRadius = new CornerRadius(4);
+            _box.BorderThickness = new Thickness(1);
+            _box.Margin = new Thickness(0, 0, 6, 0);
+            _box.VerticalAlignment = VerticalAlignment.Center;
+            _box.Child = _check;
+
+            _label = new TextBlock();
+            _label.Text = label;
+            _label.FontFamily = Theme.BodyFont;
+            _label.FontSize = 11;
+            _label.Foreground = Theme.TextSecondary;
+            _label.VerticalAlignment = VerticalAlignment.Center;
+
+            StackPanel row = new StackPanel();
+            row.Orientation = System.Windows.Controls.Orientation.Horizontal;
+            row.Children.Add(_box);
+            row.Children.Add(_label);
+            Child = row;
+
+            MouseEnter += delegate(object s, MouseEventArgs e)
+            {
+                _label.Foreground = Theme.TextPrimary;
+            };
+            MouseLeave += delegate(object s, MouseEventArgs e)
+            {
+                _label.Foreground = Theme.TextSecondary;
+            };
+            MouseLeftButtonUp += delegate(object s, MouseButtonEventArgs e)
+            {
+                SetChecked(!_isChecked);
+                if (Toggled != null)
+                {
+                    Toggled(this, EventArgs.Empty);
+                }
+            };
+            IsEnabledChanged += delegate(object s, DependencyPropertyChangedEventArgs e)
+            {
+                Opacity = IsEnabled ? 1.0 : 0.44;
+            };
+
+            ApplyVisual();
+        }
+
+        public bool IsChecked
+        {
+            get { return _isChecked; }
+        }
+
+        public void SetChecked(bool value)
+        {
+            _isChecked = value;
+            ApplyVisual();
+        }
+
+        public void SetAccent(Color accent)
+        {
+            _accentColor = accent;
+            ApplyVisual();
+        }
+
+        private void ApplyVisual()
+        {
+            _check.Visibility = _isChecked ? Visibility.Visible : Visibility.Collapsed;
+            _box.Background = _isChecked ? new SolidColorBrush(_accentColor) : Theme.BgCard;
+            _box.BorderBrush = _isChecked ? new SolidColorBrush(_accentColor) : Theme.BorderHover;
+        }
+    }
+
     public sealed class TimeUnitSpinner : Grid
     {
         public event EventHandler ValueChanged;
@@ -609,9 +704,9 @@ namespace SpegniTra
 
     public sealed class RadialProgressRing : Canvas
     {
-        private const double RingSize = 264;
-        private const double StrokeThickness = 9.0;
-        private const double Radius = 110.0;
+        private const double RingSize = 330;
+        private const double StrokeThickness = 11.0;
+        private const double Radius = 150.0;
         private const double Center = RingSize / 2.0;
 
         private readonly Ellipse _ambientHalo;
@@ -670,14 +765,14 @@ namespace SpegniTra
             Children.Add(_mainArc);
 
             _thumbHalo = new Ellipse();
-            _thumbHalo.Width = 18;
-            _thumbHalo.Height = 18;
+            _thumbHalo.Width = 22;
+            _thumbHalo.Height = 22;
             _thumbHalo.Opacity = 0.45;
             Children.Add(_thumbHalo);
 
             _thumbCore = new Ellipse();
-            _thumbCore.Width = 9;
-            _thumbCore.Height = 9;
+            _thumbCore.Width = 11;
+            _thumbCore.Height = 11;
             _thumbCore.Fill = Theme.BrushFromHex("#F8FAFC");
             Children.Add(_thumbCore);
 

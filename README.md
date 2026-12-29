@@ -29,7 +29,8 @@ Scarica direttamente l'eseguibile standalone (~203 KB, nessuna installazione ric
   - **Countdown (`HH:MM:SS`)** con pulsanti `▲`/`▼` (anche tenuti premuti), rotella del mouse (`Shift` = ±5), digitazione diretta e preset rapidi (`15m`, `30m`, `45m`, `1h`, `2h`, `3h`).
   - **Orario preciso (`HH:MM`)** con anteprima automatica (*Oggi* / *Domani* + tempo rimanente) e scelte rapide (`+30m`, `+1h`, `00:00`, `01:00`, `02:00`, `03:00`).
 - **Timer live circolare** con:
-  - **Pausa / Riprendi** e posticipo rapido (`+5 min`, `+10 min`, `+15 min`, `+30 min`) in modalità interna.
+  - Due pulsanti grandi `−10%` / `+10%` per accorciare o allungare il timer del 10% della durata impostata, in modalità interna (`−10%` non scende mai sotto 1 minuto).
+  - **Opzioni in piccolo sotto il timer**: `Forza app` e `Avviso 60s` si possono cambiare anche a timer in corso.
   - **Avviso 60 secondi prima** con notifica e suono discreto.
   - **Protezione post-sospensione**: se il PC si risveglia oltre 2 minuti dopo la scadenza, mette in attesa e chiede conferma invece di spegnere improvvisamente.
 - **Modalità Windows nativa (`shutdown.exe`)** opzionale per Spegnimento e Riavvio: mantiene il timer attivo anche chiudendo l'app.
@@ -42,7 +43,6 @@ Scarica direttamente l'eseguibile standalone (~203 KB, nessuna installazione ric
 | Tasto | Azione |
 | --- | --- |
 | `Invio` | Avvia il timer (nella schermata di configurazione) |
-| `Spazio` | Metti in pausa / Riprendi (timer interno attivo) |
 | `Esc` | Riduci nella tray di sistema (timer attivo) |
 
 ## Compilazione da sorgente

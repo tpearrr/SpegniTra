@@ -11,7 +11,6 @@ namespace SpegniTra
         private readonly ContextMenuStrip _menu;
         private readonly ToolStripMenuItem _statusItem;
         private readonly ToolStripMenuItem _openItem;
-        private readonly ToolStripMenuItem _pauseItem;
         private readonly ToolStripMenuItem _add10Item;
         private readonly ToolStripMenuItem _cancelItem;
         private readonly ToolStripMenuItem _quickMenu;
@@ -21,7 +20,6 @@ namespace SpegniTra
         private bool _disposed;
 
         public event EventHandler OpenRequested;
-        public event EventHandler TogglePauseRequested;
         public event EventHandler Add10MinutesRequested;
         public event EventHandler CancelTimerRequested;
         public event EventHandler AbortWindowsTimerRequested;
@@ -62,14 +60,6 @@ namespace SpegniTra
             AddQuickItem("Tra 1 ora", 3600);
             AddQuickItem("Tra 2 ore", 7200);
             _menu.Items.Add(_quickMenu);
-
-            _pauseItem = new ToolStripMenuItem("Pausa");
-            _pauseItem.Visible = false;
-            _pauseItem.Click += delegate(object s, EventArgs e)
-            {
-                if (TogglePauseRequested != null) TogglePauseRequested(this, EventArgs.Empty);
-            };
-            _menu.Items.Add(_pauseItem);
 
             _add10Item = new ToolStripMenuItem("Posticipa +10 min");
             _add10Item.Visible = false;
@@ -168,7 +158,7 @@ namespace SpegniTra
             return SystemIcons.Application;
         }
 
-        public void UpdateState(bool active, bool isNative, bool isPaused, string actionNoun, TimeSpan remaining)
+        public void UpdateState(bool active, bool isNative, bool isWaiting, string actionNoun, TimeSpan remaining)
         {
             if (_disposed) return;
 
@@ -176,7 +166,6 @@ namespace SpegniTra
             {
                 _statusItem.Text = "SpegniTra — Nessun timer attivo";
                 SetTooltip("SpegniTra — Nessun timer attivo");
-                _pauseItem.Visible = false;
                 _add10Item.Visible = false;
                 _cancelItem.Visible = false;
                 _quickMenu.Visible = true;
@@ -184,7 +173,7 @@ namespace SpegniTra
             }
 
             string clock = TimeFormatHelper.FormatClock(remaining);
-            string stateTag = isPaused ? " (pausa)" : (isNative ? " (Win)" : string.Empty);
+            string stateTag = isWaiting ? " (in attesa)" : (isNative ? " (Win)" : string.Empty);
             string line = string.Format("{0}{1} — {2}", CapFirst(actionNoun), stateTag, clock);
 
             _statusItem.Text = line;
@@ -192,8 +181,6 @@ namespace SpegniTra
 
             _quickMenu.Visible = false;
             _cancelItem.Visible = true;
-            _pauseItem.Visible = !isNative;
-            _pauseItem.Text = isPaused ? "Riprendi timer" : "Metti in pausa";
             _add10Item.Visible = !isNative;
         }
 
