@@ -1,13 +1,17 @@
 <div align="center">
   <img src="assets/icon-preview.png" alt="SpegniTra" width="96" />
   <h1>SpegniTra</h1>
-  <p>App desktop moderna e leggera per Windows per programmare spegnimento, riavvio e gestione dell'alimentazione del PC.</p>
+  <p>App desktop moderna e leggera per Windows e Mac per programmare spegnimento, riavvio e gestione dell'alimentazione del PC.</p>
   <p>
     <a href="https://github.com/tpearrr/SpegniTra/releases/latest/download/SpegniTra.exe">
-      <strong>⬇ Scarica SpegniTra.exe (v1.0.0)</strong>
+      <strong>⬇ Scarica per Windows (v1.0.0)</strong>
     </a>
     &nbsp;·&nbsp;
-    <a href="https://github.com/tpearrr/SpegniTra/releases/latest">Pagina Release</a>
+    <a href="https://github.com/tpearrr/SpegniTra/releases/download/mac-v1.0.0/SpegniTra-Mac.zip">
+      <strong>⬇ Scarica per Mac (v1.0.0 beta)</strong>
+    </a>
+    &nbsp;·&nbsp;
+    <a href="https://github.com/tpearrr/SpegniTra/releases">Tutte le release</a>
   </p>
 </div>
 
@@ -15,11 +19,26 @@
 
 ## Download rapido
 
+### Windows
+
 Scarica direttamente l'eseguibile standalone (~203 KB, nessuna installazione richiesta, nessuna dipendenza esterna):
 
 - **Download diretto:** https://github.com/tpearrr/SpegniTra/releases/latest/download/SpegniTra.exe
 
 > Requisiti: **Windows 10 / 11** (.NET Framework 4.8 già incluso nel sistema).
+
+### Mac (beta)
+
+- **Download diretto:** https://github.com/tpearrr/SpegniTra/releases/download/mac-v1.0.0/SpegniTra-Mac.zip
+
+> Requisiti: **macOS 14 o successivo**, Apple Silicon o Intel.
+
+1. Apri lo zip e sposta **SpegniTra** nella cartella *Applicazioni*.
+2. Aprila: al primo avvio macOS la blocca, perché non è firmata con un account sviluppatore Apple.
+3. Vai in *Impostazioni di Sistema › Privacy e sicurezza*, scorri in basso e premi **Apri comunque**.
+4. Al primo timer di spegnimento, riavvio o disconnessione, consenti a SpegniTra il permesso di **automazione**.
+
+Il codice sorgente è nel branch [`versione-mac`](https://github.com/tpearrr/SpegniTra/tree/versione-mac/mac).
 
 ## Funzionalità principali
 
