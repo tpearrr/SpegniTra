@@ -8,7 +8,7 @@
     </a>
     &nbsp;·&nbsp;
     <a href="https://github.com/tpearrr/SpegniTra/releases/download/mac-v1.0.0/SpegniTra-Mac.zip">
-      <strong>⬇ Scarica per Mac (v1.0.0 beta)</strong>
+      <strong>⬇ Scarica per Mac (v1.0.0)</strong>
     </a>
     &nbsp;·&nbsp;
     <a href="https://github.com/tpearrr/SpegniTra/releases">Tutte le release</a>
@@ -27,7 +27,7 @@ Scarica direttamente l'eseguibile standalone (~203 KB, nessuna installazione ric
 
 > Requisiti: **Windows 10 / 11** (.NET Framework 4.8 già incluso nel sistema).
 
-### Mac (beta)
+### Mac
 
 - **Download diretto:** https://github.com/tpearrr/SpegniTra/releases/download/mac-v1.0.0/SpegniTra-Mac.zip
 
@@ -38,7 +38,7 @@ Scarica direttamente l'eseguibile standalone (~203 KB, nessuna installazione ric
 3. Vai in *Impostazioni di Sistema › Privacy e sicurezza*, scorri in basso e premi **Apri comunque**.
 4. Al primo timer di spegnimento, riavvio o disconnessione, consenti a SpegniTra il permesso di **automazione**.
 
-Il codice sorgente è nel branch [`versione-mac`](https://github.com/tpearrr/SpegniTra/tree/versione-mac/mac).
+Il codice sorgente è nella cartella [`mac/`](mac).
 
 ## Funzionalità principali
 
@@ -79,6 +79,22 @@ powershell -ExecutionPolicy Bypass -File .\make_icon.ps1
 powershell -ExecutionPolicy Bypass -File .\build.ps1
 ```
 
+## Versione Mac
+
+App nativa in SwiftUI nella cartella [`mac/`](mac), per **macOS 14 o successivo** (Apple Silicon e Intel). Bastano i Command Line Tools (`xcode-select --install`):
+
+```bash
+./mac/build.sh
+open mac/build/SpegniTra.app
+```
+
+Differenze rispetto a Windows:
+
+- **Schermo** (spegne solo il monitor) al posto di *Iberna*, che macOS non offre come comando separato.
+- **Tieni sveglio il Mac** al posto della *Modalità Windows*: evita lo stop automatico finché il timer è attivo. Chiudendo il coperchio il Mac va comunque in stop.
+- L'icona e il tempo residuo stanno nella **barra dei menu**.
+- Al primo timer di spegnimento, riavvio o disconnessione macOS chiede il permesso di **automazione**: va concesso, altrimenti il timer non parte.
+
 ## Struttura del progetto
 
 ```text
@@ -95,6 +111,10 @@ SpegniTra/
 │   ├── DistanceDial.cs      # Quadranti a cifre giganti leggibili da lontano
 │   ├── TrayService.cs       # Integrazione tray e menu contestuale dark
 │   └── MainWindow.cs        # Interfaccia principale e logica countdown
+├── mac/                     # Versione macOS (SwiftUI)
+│   ├── Sources/             # Logica del timer, quadranti e interfaccia
+│   ├── Info.plist
+│   └── build.sh             # Compila SpegniTra.app
 ├── app.manifest             # Manifest Per-Monitor V2 DPI e Windows 10/11
 ├── build.ps1                # Script di compilazione
 └── make_icon.ps1            # Generatore icona

@@ -7,3 +7,6 @@
 *.bak
 Thumbs.db
 Desktop.ini
+
+# Build macOS
+/mac/build/
