@@ -1,0 +1,78 @@
+name: Build Windows
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ['release-*']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Compila
+        shell: powershell
+        run: .\build.ps1
+
+      - name: Apre l'app e scorre le schermate
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing, UIAutomationClient, UIAutomationTypes
+          New-Item -ItemType Directory -Force "$env:APPDATA\SpegniTra", shots | Out-Null
+          # Azione innocua e durata lunga: il timer non scade durante la prova.
+          "LastAction=Lock`nLastMode=Countdown`nCountdownSeconds=5400" | Set-Content "$env:APPDATA\SpegniTra\settings.ini"
+          $app = Start-Process .\SpegniTra.exe -PassThru
+          Start-Sleep 4
+
+          function Shot($name) {
+            Start-Sleep -Milliseconds 700
+            if ($app.HasExited) { throw "SpegniTra si e chiusa prima di '$name'" }
+            $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+            $bmp = [System.Drawing.Bitmap]::new($b.Width, $b.Height)
+            [System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen(0, 0, 0, 0, $bmp.Size)
+            $bmp.Save("$PWD\shots\$name.png")
+          }
+          Add-Type -Namespace Native -Name Mouse -MemberDefinition @'
+            [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+            [DllImport("user32.dll")] public static extern void mouse_event(uint flags, int x, int y, int data, IntPtr extra);
+          '@
+          $cond = [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::ProcessIdProperty, $app.Id)
+          $rect = [System.Windows.Automation.AutomationElement]::RootElement.FindFirst('Children', $cond).Current.BoundingRectangle
+          # Coordinate relative all'angolo della finestra (484 x 656).
+          function PointAt($x, $y) {
+            [Native.Mouse]::SetCursorPos($rect.X + $x, $rect.Y + $y) | Out-Null
+            Start-Sleep -Milliseconds 150
+          }
+          function Click($x, $y) {
+            PointAt $x $y
+            [Native.Mouse]::mouse_event(2, 0, 0, 0, [IntPtr]::Zero)
+            [Native.Mouse]::mouse_event(4, 0, 0, 0, [IntPtr]::Zero)
+          }
+          function Wheel($delta) { [Native.Mouse]::mouse_event(0x800, 0, 0, $delta, [IntPtr]::Zero) }
+
+          Shot '1-home'
+          Click 242 590; Shot '2-anello'
+          Click 438 446; Shot '3-riga'
+          PointAt 242 260; Wheel -120; Shot '4-due-righe'
+          [System.Windows.Forms.SendKeys]::SendWait('{RIGHT}'); Shot '5-minuti'
+          Click 130 497; Shot '6-meno10'
+          Click 354 497; Click 354 497; Shot '7-piu20'
+          Click 27 22; Shot '8-home-con-timer'
+          Click 242 590; Shot '9-di-nuovo-timer'
+          Click 242 559; Shot '10-annullato'
+          $distinct = (Get-ChildItem shots | Get-FileHash | Select-Object -Unique Hash).Count
+          if ($distinct -lt 8) { throw "Le schermate non cambiano: solo $distinct diverse" }
+          Stop-Process -Id $app.Id
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: SpegniTra-Windows
+          path: |
+            SpegniTra.exe
+            shots/

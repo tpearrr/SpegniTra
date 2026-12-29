@@ -4,7 +4,7 @@
   <p>App desktop moderna e leggera per Windows e Mac per programmare spegnimento, riavvio e gestione dell'alimentazione del PC.</p>
   <p>
     <a href="https://github.com/tpearrr/SpegniTra/releases/latest/download/SpegniTra.exe">
-      <strong>⬇ Scarica per Windows (v1.0.0)</strong>
+      <strong>⬇ Scarica per Windows (v1.1.0)</strong>
     </a>
     &nbsp;·&nbsp;
     <a href="https://github.com/tpearrr/SpegniTra/releases/download/mac-v1.0.0/SpegniTra-Mac.zip">
